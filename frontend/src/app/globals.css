@@ -1,0 +1,343 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&family=Outfit:wght@400;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+  Design tokens. Colors are "R G B" triplets so Tailwind can add opacity (bg-primary/40).
+  data-theme = light|dark, data-palette = color story, data-font = type pairing.
+*/
+:root {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: 237 241 242;
+  --surface: 247 249 249;
+  --soft: 227 233 235;
+  --line: 211 220 223;
+  --ink: 29 43 51;
+  --muted: 91 109 117;
+  --primary: 47 111 126;
+  --primary-soft: 214 232 236;
+  --on-primary: 247 249 249;
+  --accent: 201 130 47;
+  --accent-soft: 248 232 211;
+  --success: 63 143 102;
+  --success-soft: 214 236 224;
+  --danger: 184 87 79;
+  --danger-soft: 245 221 218;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: 18 25 29;
+  --surface: 25 34 39;
+  --soft: 33 44 50;
+  --line: 43 57 64;
+  --ink: 228 236 239;
+  --muted: 143 162 170;
+  --primary: 109 184 200;
+  --primary-soft: 28 58 66;
+  --on-primary: 14 22 26;
+  --accent: 227 161 95;
+  --accent-soft: 58 44 30;
+  --success: 99 190 140;
+  --success-soft: 28 58 44;
+  --danger: 232 125 115;
+  --danger-soft: 62 33 31;
+}
+
+/* ---- Palettes (override primary + related surfaces) ---- */
+
+[data-palette='blush'][data-theme='light'] {
+  --bg: 252 244 247;
+  --surface: 255 250 252;
+  --soft: 244 228 235;
+  --line: 232 208 218;
+  --ink: 62 36 48;
+  --muted: 130 96 112;
+  --primary: 214 110 140;
+  --primary-soft: 247 220 229;
+  --on-primary: 255 250 252;
+  --accent: 196 120 90;
+  --accent-soft: 250 232 222;
+}
+
+[data-palette='blush'][data-theme='dark'] {
+  --bg: 28 18 24;
+  --surface: 40 26 34;
+  --soft: 52 34 44;
+  --line: 72 48 60;
+  --ink: 246 230 238;
+  --muted: 186 150 168;
+  --primary: 236 150 178;
+  --primary-soft: 72 36 52;
+  --on-primary: 28 14 20;
+  --accent: 232 168 132;
+  --accent-soft: 62 40 32;
+}
+
+[data-palette='coral'][data-theme='light'] {
+  --bg: 252 244 240;
+  --surface: 255 251 248;
+  --soft: 245 230 222;
+  --line: 232 212 202;
+  --ink: 58 36 28;
+  --muted: 128 96 84;
+  --primary: 232 112 88;
+  --primary-soft: 250 226 218;
+  --on-primary: 255 251 248;
+  --accent: 214 150 64;
+  --accent-soft: 250 236 210;
+}
+
+[data-palette='coral'][data-theme='dark'] {
+  --bg: 26 18 16;
+  --surface: 38 26 24;
+  --soft: 50 34 30;
+  --line: 70 48 42;
+  --ink: 246 232 226;
+  --muted: 186 156 146;
+  --primary: 242 142 118;
+  --primary-soft: 72 38 32;
+  --on-primary: 28 14 12;
+  --accent: 232 176 96;
+  --accent-soft: 58 42 28;
+}
+
+[data-palette='mint'][data-theme='light'] {
+  --bg: 238 246 242;
+  --surface: 248 252 250;
+  --soft: 222 238 230;
+  --line: 200 222 210;
+  --ink: 28 52 42;
+  --muted: 84 118 102;
+  --primary: 56 148 122;
+  --primary-soft: 210 236 224;
+  --on-primary: 248 252 250;
+  --accent: 196 140 56;
+  --accent-soft: 248 234 210;
+}
+
+[data-palette='mint'][data-theme='dark'] {
+  --bg: 16 26 22;
+  --surface: 24 36 32;
+  --soft: 32 48 42;
+  --line: 44 64 56;
+  --ink: 226 240 234;
+  --muted: 148 176 164;
+  --primary: 112 196 168;
+  --primary-soft: 28 58 48;
+  --on-primary: 12 22 18;
+  --accent: 220 172 96;
+  --accent-soft: 52 42 28;
+}
+
+[data-palette='ocean'][data-theme='light'] {
+  --bg: 236 242 250;
+  --surface: 248 250 254;
+  --soft: 220 230 244;
+  --line: 200 214 232;
+  --ink: 28 40 64;
+  --muted: 88 108 138;
+  --primary: 54 98 168;
+  --primary-soft: 212 226 246;
+  --on-primary: 248 250 254;
+  --accent: 196 130 64;
+  --accent-soft: 248 232 210;
+}
+
+[data-palette='ocean'][data-theme='dark'] {
+  --bg: 14 20 32;
+  --surface: 22 30 46;
+  --soft: 30 40 58;
+  --line: 42 56 78;
+  --ink: 226 234 248;
+  --muted: 148 164 190;
+  --primary: 118 164 220;
+  --primary-soft: 28 44 72;
+  --on-primary: 10 16 28;
+  --accent: 224 168 96;
+  --accent-soft: 52 40 28;
+}
+
+[data-palette='ember'][data-theme='light'] {
+  --bg: 248 240 234;
+  --surface: 254 250 246;
+  --soft: 240 226 214;
+  --line: 226 208 192;
+  --ink: 52 32 22;
+  --muted: 122 96 78;
+  --primary: 196 84 52;
+  --primary-soft: 246 222 210;
+  --on-primary: 254 250 246;
+  --accent: 184 128 48;
+  --accent-soft: 248 232 206;
+}
+
+[data-palette='ember'][data-theme='dark'] {
+  --bg: 24 16 14;
+  --surface: 36 24 20;
+  --soft: 48 32 26;
+  --line: 68 46 38;
+  --ink: 246 232 224;
+  --muted: 186 158 142;
+  --primary: 232 132 96;
+  --primary-soft: 68 36 28;
+  --on-primary: 24 12 10;
+  --accent: 228 172 88;
+  --accent-soft: 56 40 24;
+}
+
+[data-palette='slate'][data-theme='light'] {
+  --bg: 240 242 244;
+  --surface: 250 250 251;
+  --soft: 228 232 236;
+  --line: 210 216 222;
+  --ink: 32 36 42;
+  --muted: 100 110 120;
+  --primary: 90 102 112;
+  --primary-soft: 222 228 234;
+  --on-primary: 250 250 251;
+  --accent: 168 124 72;
+  --accent-soft: 244 232 214;
+}
+
+[data-palette='slate'][data-theme='dark'] {
+  --bg: 16 18 20;
+  --surface: 24 28 32;
+  --soft: 34 38 44;
+  --line: 48 54 62;
+  --ink: 232 236 240;
+  --muted: 148 156 166;
+  --primary: 168 180 192;
+  --primary-soft: 40 46 54;
+  --on-primary: 14 16 18;
+  --accent: 212 168 104;
+  --accent-soft: 52 42 28;
+}
+
+/* lagoon keeps the base light/dark tokens */
+
+/* ---- Font pairings ---- */
+
+[data-font='sport'] {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-font='soft'] {
+  --font-sans: 'Nunito', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Nunito', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-font='classic'] {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+}
+
+[data-font='modern'] {
+  --font-sans: 'Outfit', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Outfit', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background: rgb(var(--bg));
+    -webkit-text-size-adjust: 100%;
+    transition: background-color 0.3s ease;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-bg font-sans text-base leading-relaxed text-ink antialiased;
+    font-feature-settings: 'cv11', 'ss01';
+    transition: background-color 0.3s ease, color 0.3s ease;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior-y: contain;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-tight;
+  }
+  ::selection {
+    background: rgb(var(--primary) / 0.28);
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--primary));
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  input[type='number']::-webkit-outer-spin-button,
+  input[type='number']::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type='number'] {
+    -moz-appearance: textfield;
+  }
+}
+
+@layer utilities {
+  .flow-in {
+    animation: page-fade 0.2s ease-out both;
+  }
+
+  .skeleton-block {
+    position: relative;
+    overflow: hidden;
+    background: rgb(var(--soft));
+  }
+  .skeleton-block::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(var(--surface) / 0.55),
+      transparent
+    );
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
