@@ -7,6 +7,9 @@ BRANCH="${BRANCH:-main}"
 APP_USER=$(stat -c %U "$APP_DIR")
 sudo -u "$APP_USER" bash -c "cd $APP_DIR && git fetch origin $BRANCH && git checkout $BRANCH && git pull --ff-only origin $BRANCH"
 sudo -u "$APP_USER" bash -c "cd $APP_DIR/backend && npm ci && npm run build"
-sudo -u "$APP_USER" bash -c "cd $APP_DIR/frontend && npm ci && NEXT_PUBLIC_API_URL=/api npm run build"
-systemctl restart fitcoach-backend fitcoach-frontend
+if [ -f /etc/systemd/system/fitcoach-frontend.service ]; then
+  sudo -u "$APP_USER" bash -c "cd $APP_DIR/frontend && npm ci && NEXT_PUBLIC_API_URL=/api npm run build"
+  systemctl restart fitcoach-frontend
+fi
+systemctl restart fitcoach-backend
 echo "Updated."
