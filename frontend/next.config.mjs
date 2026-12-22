@@ -1,12 +1,18 @@
 /** @type {import('next').NextConfig} */
-// Static export so the site can be hosted on GitHub Pages.
-// NEXT_PUBLIC_BASE_PATH is "/<repo-name>" on GitHub Pages and empty elsewhere.
+// Normal (server) build by default, which is what AWS Amplify uses.
+// The GitHub Pages workflow sets STATIC_EXPORT=true to build plain static files instead.
+const staticExport = process.env.STATIC_EXPORT === 'true';
+
 const nextConfig = {
   reactStrictMode: true,
-  output: 'export',
-  trailingSlash: true,
-  images: { unoptimized: true },
-  basePath: process.env.NEXT_PUBLIC_BASE_PATH || undefined,
+  ...(staticExport
+    ? {
+        output: 'export',
+        trailingSlash: true,
+        images: { unoptimized: true },
+        basePath: process.env.NEXT_PUBLIC_BASE_PATH || undefined,
+      }
+    : {}),
 };
 
 export default nextConfig;

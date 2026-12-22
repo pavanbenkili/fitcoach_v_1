@@ -30,7 +30,8 @@ jobs:
         working-directory: frontend
         env:
           # Set in GitHub: Settings -> Secrets and variables -> Actions -> Variables -> API_URL
-          NEXT_PUBLIC_API_URL: ${{ vars.API_URL }}
+          STATIC_EXPORT: 'true'
+          NEXT_PUBLIC_API_URL: ${{ vars.API_URL || 'https://fitcoach-apiv1.duckdns.org' }}
           NEXT_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
         run: |
           npm ci
