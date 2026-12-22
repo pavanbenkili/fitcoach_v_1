@@ -2,8 +2,8 @@
 
 import { ArrowLeft, Check, Plus, Timer } from 'lucide-react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircularRepPicker } from '@/components/CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from '@/components/ExerciseHowToSheet';
 import { Button, Notice, ProgressBar, Sheet, Spinner, Stat, Surface } from '@/components/ui';
@@ -102,10 +102,19 @@ function elapsedLabel(startedAt: string, at: string | null): string {
 
 /* -------------------------------------------------------------- page */
 
+/** Static hosting cannot pre-build a page per workout, so the id travels as /workout?id=... */
 export default function WorkoutPage() {
-  const { id } = useParams<{ id: string }>();
+  return (
+    <Suspense fallback={null}>
+      <WorkoutScreen />
+    </Suspense>
+  );
+}
+
+function WorkoutScreen() {
+  const id = useSearchParams().get('id') ?? '';
   const router = useRouter();
-  const { data: session, error, loading, setData } = useFetch<Session>(`/workouts/${id}`);
+  const { data: session, error, loading, setData } = useFetch<Session>(id ? `/workouts/${id}` : null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busySet, setBusySet] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; msg: string } | null>(null);
