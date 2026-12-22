@@ -119,7 +119,7 @@ export default function ProgressPage() {
             {(history.data ?? []).map((h) => (
               <li key={h.id}>
                 <Link
-                  href={`/workout/${h.id}`}
+                  href={`/workout?id=${h.id}`}
                   className="flex items-baseline justify-between gap-4 py-3 hover:opacity-80"
                 >
                   <div className="min-w-0">

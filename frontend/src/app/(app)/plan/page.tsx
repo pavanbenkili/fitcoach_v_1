@@ -448,7 +448,7 @@ export default function PlanPage() {
         day={startDay}
         open={!!startDay}
         onClose={() => setStartDay(null)}
-        onStarted={(s) => router.push(`/workout/${s.id}`)}
+        onStarted={(s) => router.push(`/workout?id=${s.id}`)}
       />
 
       <CustomPlanBuilder

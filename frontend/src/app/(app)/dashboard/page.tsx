@@ -70,7 +70,7 @@ export default function DashboardPage() {
               <h2 className="truncate text-lg font-semibold sm:text-xl">{t.activeSession.name}</h2>
             </div>
             <Link
-              href={`/workout/${t.activeSession.id}`}
+              href={`/workout?id=${t.activeSession.id}`}
               className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary"
             >
               Continue <ArrowRight className="h-4 w-4" aria-hidden />
@@ -138,7 +138,7 @@ export default function DashboardPage() {
         day={startDay}
         open={!!startDay}
         onClose={() => setStartDay(null)}
-        onStarted={(s) => router.push(`/workout/${s.id}`)}
+        onStarted={(s) => router.push(`/workout?id=${s.id}`)}
       />
 
       {p && (
