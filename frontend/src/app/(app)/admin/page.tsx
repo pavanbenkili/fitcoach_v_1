@@ -167,7 +167,7 @@ export default function AdminPage() {
             onClick={() => setTab('users')}
             className={cn(
               'inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition',
-              tab === 'users' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+              tab === 'users' ? 'btn-3d-secondary text-ink' : 'text-muted hover:text-ink',
             )}
           >
             <Users className="h-4 w-4" aria-hidden />
@@ -178,7 +178,7 @@ export default function AdminPage() {
             onClick={() => setTab('activity')}
             className={cn(
               'inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-2 text-sm font-semibold transition',
-              tab === 'activity' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
+              tab === 'activity' ? 'btn-3d-secondary text-ink' : 'text-muted hover:text-ink',
             )}
           >
             <Activity className="h-4 w-4" aria-hidden />

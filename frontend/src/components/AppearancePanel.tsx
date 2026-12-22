@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ThemeToggle, saveThemePrefs } from '@/components/ThemeToggle';
+import { ThemeToggle, persistThemePrefs } from '@/components/ThemeToggle';
 import { cn } from '@/lib/cn';
+import { haptic } from '@/lib/haptics';
 import {
   FONTS,
   PALETTES,
-  applyThemePrefs,
   getThemePrefs,
+  transitionThemePrefs,
   type ThemeFont,
   type ThemePalette,
   type ThemePrefs,
@@ -27,12 +28,15 @@ export function AppearancePanel() {
 
   useEffect(() => setPrefs(getThemePrefs()), []);
 
-  async function commit(patch: Partial<ThemePrefs>) {
-    const next = applyThemePrefs({ ...getThemePrefs(), ...patch });
+  async function commit(patch: Partial<ThemePrefs>, e?: React.MouseEvent<HTMLElement>) {
+    const next: ThemePrefs = { ...getThemePrefs(), ...patch };
+    const r = e?.currentTarget.getBoundingClientRect();
+    haptic(8);
+    transitionThemePrefs(next, r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : undefined);
     setPrefs(next);
     setSaving(true);
     try {
-      await saveThemePrefs(next);
+      await persistThemePrefs(next);
     } catch {
       /* local still applied */
     } finally {
@@ -40,12 +44,12 @@ export function AppearancePanel() {
     }
   }
 
-  function setPalette(palette: ThemePalette) {
-    void commit({ palette });
+  function setPalette(palette: ThemePalette, e: React.MouseEvent<HTMLElement>) {
+    void commit({ palette }, e);
   }
 
-  function setFont(font: ThemeFont) {
-    void commit({ font });
+  function setFont(font: ThemeFont, e: React.MouseEvent<HTMLElement>) {
+    void commit({ font }, e);
   }
 
   return (
@@ -70,16 +74,21 @@ export function AppearancePanel() {
               <li key={p.id}>
                 <button
                   type="button"
-                  onClick={() => setPalette(p.id)}
+                  onClick={(e) => setPalette(p.id, e)}
                   aria-pressed={active}
                   className={cn(
-                    'flex w-full flex-col items-start gap-2 rounded-2xl px-3 py-3 text-left ring-1 transition',
-                    active ? 'bg-primary-soft ring-primary' : 'bg-soft ring-line/50 hover:ring-primary/40',
+                    'pressable flex w-full flex-col items-start gap-2 rounded-2xl px-3 py-3 text-left ring-1',
+                    active ? 'bg-primary-soft shadow-elev-2 ring-primary' : 'tile-3d ring-line/40 hover:ring-primary/40',
                   )}
                 >
                   <span
-                    className="h-7 w-7 rounded-full shadow-inner ring-1 ring-black/5"
-                    style={{ backgroundColor: `rgb(${p.swatch})` }}
+                    className="h-8 w-8 rounded-full ring-1 ring-black/10"
+                    style={{
+                      backgroundColor: `rgb(${p.swatch})`,
+                      backgroundImage:
+                        'radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 45%), radial-gradient(circle at 70% 80%, rgb(0 0 0 / 0.25), rgb(0 0 0 / 0) 55%)',
+                      boxShadow: `0 4px 10px -3px rgb(${p.swatch} / 0.6)`,
+                    }}
                     aria-hidden
                   />
                   <span>
@@ -102,11 +111,11 @@ export function AppearancePanel() {
               <li key={f.id}>
                 <button
                   type="button"
-                  onClick={() => setFont(f.id)}
+                  onClick={(e) => setFont(f.id, e)}
                   aria-pressed={active}
                   className={cn(
-                    'flex w-full flex-col items-start rounded-2xl px-3 py-3 text-left ring-1 transition',
-                    active ? 'bg-primary-soft ring-primary' : 'bg-soft ring-line/50 hover:ring-primary/40',
+                    'pressable flex w-full flex-col items-start rounded-2xl px-3 py-3 text-left ring-1',
+                    active ? 'bg-primary-soft shadow-elev-2 ring-primary' : 'tile-3d ring-line/40 hover:ring-primary/40',
                   )}
                 >
                   <span

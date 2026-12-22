@@ -63,7 +63,7 @@ function DotsMenu({ items, align = 'right', label = 'More actions' }: { items: M
           id={menuId}
           role="menu"
           className={cn(
-            'absolute z-30 mt-1 min-w-[11.5rem] overflow-hidden rounded-2xl bg-surface py-1 shadow-lg ring-1 ring-line/60',
+            'absolute z-30 mt-1 min-w-[11.5rem] overflow-hidden rounded-2xl glass py-1',
             align === 'right' ? 'right-0' : 'left-0',
           )}
         >
@@ -335,7 +335,7 @@ export default function PlanPage() {
                   <div
                     className={cn(
                       'grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xs font-semibold sm:h-12 sm:w-12 sm:text-sm',
-                      d.weekday === todayIdx ? 'bg-primary text-on-primary' : 'bg-soft',
+                      d.weekday === todayIdx ? 'btn-3d-primary text-on-primary' : 'tile-3d',
                     )}
                   >
                     {WEEKDAYS_SHORT[d.weekday]}
@@ -381,7 +381,7 @@ export default function PlanPage() {
         pickMode &&
         createPortal(
           <div
-            className="fixed inset-0 z-[180] flex flex-col justify-end bg-black/40 sm:items-center sm:justify-center"
+            className="fixed inset-0 z-[180] flex flex-col justify-end bg-black/45 backdrop-blur-[3px] sm:items-center sm:justify-center"
             role="dialog"
             aria-modal="true"
           >
@@ -391,7 +391,7 @@ export default function PlanPage() {
               aria-label="Close"
               onClick={() => setPickMode(null)}
             />
-            <div className="relative w-full rounded-t-3xl bg-surface p-4 shadow-xl sm:max-w-md sm:rounded-3xl sm:p-5">
+            <div className="relative w-full surface-3d rounded-t-[28px] p-4 shadow-elev-3 sm:max-w-md sm:rounded-[28px] sm:p-5">
               <div className="mb-1 flex items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-semibold">
                   {pickMode === 'edit' ? 'Edit which day?' : 'Add which day?'}

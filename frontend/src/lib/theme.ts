@@ -106,8 +106,56 @@ export function applyThemePrefs(prefs: ThemePrefs) {
     root.setAttribute('data-theme', next.mode);
     root.setAttribute('data-palette', next.palette);
     root.setAttribute('data-font', next.font);
+    syncStatusBarColor();
   }
   return next;
+}
+
+/** Match the browser / OS status bar to the current palette background, like a native app. */
+export function syncStatusBarColor() {
+  if (typeof document === 'undefined') return;
+  const rgb = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (!rgb) return;
+  const color = `rgb(${rgb.split(/\s+/).join(',')})`;
+  const metas = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+  if (metas.length === 0) {
+    const m = document.createElement('meta');
+    m.name = 'theme-color';
+    m.content = color;
+    document.head.appendChild(m);
+    return;
+  }
+  metas.forEach((m) => {
+    m.removeAttribute('media');
+    m.content = color;
+  });
+}
+
+/**
+ * Apply prefs with a View Transition: the new theme grows as a circle from `origin`
+ * (usually the tapped control). Falls back to an instant swap where unsupported.
+ */
+export function transitionThemePrefs(prefs: ThemePrefs, origin?: { x: number; y: number }): ThemePrefs {
+  if (typeof document === 'undefined') return applyThemePrefs(prefs);
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!doc.startViewTransition || reduce) return applyThemePrefs(prefs);
+
+  const root = document.documentElement;
+  const x = origin?.x ?? window.innerWidth / 2;
+  const y = origin?.y ?? 0;
+  const r = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+  root.style.setProperty('--vt-x', `${x}px`);
+  root.style.setProperty('--vt-y', `${y}px`);
+  root.style.setProperty('--vt-r', `${r}px`);
+  root.classList.add('theme-vt');
+
+  let applied: ThemePrefs = prefs;
+  const t = doc.startViewTransition(() => {
+    applied = applyThemePrefs(prefs);
+  });
+  t.finished.finally(() => root.classList.remove('theme-vt'));
+  return applied;
 }
 
 /** Convenience: only flip light/dark, keep palette + font. */

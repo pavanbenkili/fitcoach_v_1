@@ -384,7 +384,7 @@ export function ExerciseCatalog() {
       {banner && <Notice tone="info">{banner}</Notice>}
 
       {tab === 'mine' && (
-        <div className="space-y-2 rounded-2xl bg-soft/70 p-3 ring-1 ring-line/40">
+        <div className="space-y-2 tile-3d rounded-2xl p-3">
           <p className="text-sm font-medium">Add my exercise</p>
           <label className="block">
             <span className="mb-1 block text-xs font-medium text-muted">Name</span>
@@ -499,7 +499,7 @@ export function ExerciseCatalog() {
           {activeGroups.map(({ muscle: m, items }) => {
             const open = !!openCats[m] || !!q.trim();
             return (
-              <div key={m} className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line/50">
+              <div key={m} className="surface-3d overflow-hidden rounded-2xl">
                 <button
                   type="button"
                   aria-expanded={open}

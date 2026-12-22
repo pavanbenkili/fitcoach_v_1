@@ -96,7 +96,7 @@ export default function CoachPage() {
         {history.error && <Notice>{history.error}</Notice>}
 
         {empty && (
-          <div className="rounded-3xl bg-surface p-6 ring-1 ring-line/50">
+          <div className="surface-3d rounded-[28px] p-6">
             <span className="grid h-11 w-11 place-items-center rounded-full bg-primary-soft text-primary"><Sparkles className="h-5 w-5" aria-hidden /></span>
             <h2 className="mt-4 text-xl font-semibold">Your coach knows your plan and history</h2>
             <p className="mt-1 text-muted">Try one of these, or ask anything.</p>
@@ -113,7 +113,7 @@ export default function CoachPage() {
         {messages.map((m) => (
           <div key={m.id} className={cn('flex', m.role === 'user' ? 'justify-end' : 'justify-start')}>
             <div className={cn('max-w-[88%] space-y-3 sm:max-w-[80%]')}>
-              <div className={cn('rounded-3xl px-4 py-3 leading-relaxed', m.role === 'user' ? 'rounded-br-lg bg-primary text-on-primary' : 'rounded-bl-lg bg-surface ring-1 ring-line/50')}>
+              <div className={cn('rounded-3xl px-4 py-3 leading-relaxed', m.role === 'user' ? 'rounded-br-lg btn-3d-primary text-on-primary' : 'rounded-bl-lg surface-3d')}>
                 {m.role === 'user' ? <p className="whitespace-pre-wrap">{m.content}</p> : <RichText text={m.content} />}
               </div>
               {m.proposals.map((p) => (
@@ -141,7 +141,7 @@ export default function CoachPage() {
 
         {sending && (
           <div className="flex justify-start" role="status" aria-label="Coach is typing">
-            <div className="flex gap-1.5 rounded-3xl rounded-bl-lg bg-surface px-5 py-4 ring-1 ring-line/50">
+            <div className="flex gap-1.5 rounded-3xl rounded-bl-lg surface-3d px-5 py-4">
               {[0, 1, 2].map((i) => (
                 <span key={i} className="h-2 w-2 animate-blink rounded-full bg-muted" style={{ animationDelay: `${i * 0.2}s` }} />
               ))}
@@ -168,7 +168,7 @@ export default function CoachPage() {
             rows={1}
             maxLength={2000}
             placeholder="Ask your coach"
-            className="max-h-32 min-h-12 w-full resize-none rounded-2xl bg-surface px-4 py-3 text-base ring-1 ring-line focus:ring-primary"
+            className="max-h-32 min-h-12 w-full resize-none rounded-2xl well-3d px-4 py-3 text-base ring-1 ring-line/50 focus:ring-primary"
           />
         </label>
         <Button type="submit" size="lg" variant={text.trim() ? 'primary' : 'secondary'} className="h-12 w-12 px-0" disabled={!text.trim() || sending} aria-label="Send message">

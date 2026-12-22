@@ -305,7 +305,7 @@ export function CircularRepPicker({
                 </button>
               </form>
             ) : (
-              <div className="pointer-events-none grid h-14 w-14 place-items-center rounded-full bg-primary text-on-primary shadow-md">
+              <div className="pointer-events-none grid h-14 w-14 place-items-center rounded-full btn-3d-primary text-on-primary">
                 <span className="num text-lg font-bold leading-none tabular-nums">
                   {display != null ? formatNum(display, decimals) : '—'}
                 </span>
@@ -334,10 +334,10 @@ export function CircularRepPicker({
                 aria-pressed={selected}
                 className={cn(
                   'num absolute grid h-9 min-w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full px-1',
-                  'text-[13px] font-bold tabular-nums leading-none shadow-md ring-1',
+                  'text-[13px] font-bold tabular-nums leading-none ring-1',
                   'transition-[background-color,color,transform] duration-100 ease-out',
                   'hover:scale-110 hover:bg-primary hover:text-on-primary hover:ring-primary',
-                  selected ? 'bg-primary text-on-primary ring-primary' : 'bg-surface text-ink ring-line',
+                  selected ? 'btn-3d-primary text-on-primary ring-primary' : 'btn-3d-secondary text-ink ring-line',
                 )}
                 style={{
                   left: `calc(50% + ${x}px)`,
@@ -362,10 +362,10 @@ export function CircularRepPicker({
                 aria-label={`Enter custom ${unit}`}
                 className={cn(
                   'absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full',
-                  'text-base font-bold shadow-md ring-1',
+                  'text-base font-bold ring-1',
                   'transition-[background-color,color,transform] duration-100 ease-out',
                   'hover:scale-110 hover:bg-primary hover:text-on-primary hover:ring-primary',
-                  centerEdit ? 'bg-primary text-on-primary ring-primary' : 'bg-surface text-ink ring-line',
+                  centerEdit ? 'btn-3d-primary text-on-primary ring-primary' : 'btn-3d-secondary text-ink ring-line',
                 )}
                 style={{
                   left: `calc(50% + ${x}px)`,
@@ -392,7 +392,7 @@ export function CircularRepPicker({
         disabled={disabled}
         onClick={toggleDial}
         className={cn(
-          'num grid h-10 w-14 place-items-center rounded-xl bg-surface text-[15px] font-semibold ring-1 ring-line/70',
+          'num grid h-10 w-14 place-items-center rounded-xl btn-3d-secondary text-[15px] font-semibold ring-1 ring-line/70',
           'transition duration-200 ease-out sm:h-11 sm:w-16',
           open && 'scale-105 ring-primary',
           'focus-visible:ring-primary',

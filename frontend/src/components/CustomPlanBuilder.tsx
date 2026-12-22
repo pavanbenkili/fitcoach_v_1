@@ -395,7 +395,7 @@ export function CustomPlanBuilder({
                       onClick={() => toggleWeekday(wd)}
                       className={cn(
                         'h-8 rounded-full px-2.5 text-xs font-medium ring-1 transition sm:h-9 sm:px-3 sm:text-sm',
-                        on ? 'bg-primary text-on-primary ring-primary' : 'bg-soft text-ink ring-transparent',
+                        on ? 'btn-3d-primary text-on-primary ring-primary' : 'well-3d text-ink ring-transparent',
                       )}
                     >
                       {label.slice(0, 3)}
@@ -436,7 +436,7 @@ export function CustomPlanBuilder({
                 }
               }}
               className={cn(
-                'rounded-2xl bg-soft/70 p-2.5 ring-1 ring-line/40 transition sm:p-3',
+                'tile-3d rounded-2xl p-2.5 ring-1 ring-line/40 transition sm:p-3',
                 dropDay === d.weekday && 'ring-2 ring-primary',
               )}
             >
@@ -458,7 +458,7 @@ export function CustomPlanBuilder({
                   <GripVertical className="h-4 w-4" />
                 </span>
                 <input
-                  className="h-8 min-w-0 flex-1 rounded-lg bg-surface px-2.5 text-sm font-semibold ring-1 ring-transparent focus:ring-primary sm:h-9 sm:rounded-xl sm:px-3"
+                  className="h-8 min-w-0 flex-1 rounded-lg well-3d px-2.5 text-sm font-semibold ring-1 ring-transparent focus:ring-primary sm:h-9 sm:rounded-xl sm:px-3"
                   value={d.name}
                   onChange={(e) =>
                     setDays((prev) => prev.map((x) => (x.weekday === d.weekday ? { ...x, name: e.target.value } : x)))
@@ -490,7 +490,7 @@ export function CustomPlanBuilder({
                       setDropEx(null);
                     }}
                     className={cn(
-                      'rounded-xl bg-surface p-2 transition sm:p-2.5',
+                      'btn-3d-secondary rounded-xl p-2 transition sm:p-2.5',
                       dropEx?.weekday === d.weekday && dropEx.index === idx && 'ring-2 ring-primary',
                     )}
                   >
@@ -568,7 +568,7 @@ export function CustomPlanBuilder({
               </ul>
 
               {addFor === d.weekday ? (
-                <div className="mt-2 rounded-xl bg-surface p-2 ring-1 ring-line/50">
+                <div className="mt-2 rounded-xl surface-3d p-2">
                   <input
                     className="h-9 w-full rounded-lg bg-soft px-3 text-sm"
                     placeholder="Search — your workouts appear first…"

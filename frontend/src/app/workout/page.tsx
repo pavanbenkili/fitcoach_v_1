@@ -1,15 +1,18 @@
 'use client';
 
-import { ArrowLeft, Check, Plus, Timer } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Flag, ListChecks, Play, Plus, SkipForward } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CircularRepPicker } from '@/components/CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from '@/components/ExerciseHowToSheet';
+import { PHASE_RGB, PhaseRing, type Phase } from '@/components/PhaseRing';
 import { Button, Notice, ProgressBar, Sheet, Spinner, Stat, Surface } from '@/components/ui';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock, formatKg, unitFor } from '@/lib/format';
+import { haptic } from '@/lib/haptics';
 import { useFetch } from '@/lib/hooks';
 import type { Exercise, SessionExercise, SetEntry, Session } from '@/lib/types';
 
@@ -263,11 +266,21 @@ function WorkoutScreen() {
 
   // Advance when work/rest timer hits 100% (once per phase).
   useEffect(() => {
-    if (!session || !guide || session.mode !== 'auto') return;
+    if (!session || !guide) return;
     const progress = guideProgress(guide, now);
     if (progress < 100) return;
     const key = `${guide.kind}:${guide.setId}:${guide.startedAt}`;
     if (advancedKey.current === key || autoBusy.current) return;
+
+    // Manual mode: rest simply ends (back to "ready"); a timed work set waits for "Done set".
+    if (session.mode !== 'auto') {
+      if (guide.kind === 'rest') {
+        advancedKey.current = key;
+        setGuide(null);
+        haptic([40, 60, 40]);
+      }
+      return;
+    }
     advancedKey.current = key;
 
     if (guide.kind === 'work') {
@@ -284,6 +297,47 @@ function WorkoutScreen() {
       setSheet('finish');
     }
   }, [now, guide, session, completeSetAuto, findNextIncomplete, startWork]);
+
+  // Phase change → distinct vibration; final 3 seconds → a tick each second.
+  const phaseKey = guide ? `${guide.kind}:${guide.setId}:${guide.startedAt}` : null;
+  useEffect(() => {
+    if (!phaseKey) return;
+    haptic(phaseKey.startsWith('work') ? [60, 50, 60] : [120]);
+  }, [phaseKey]);
+  const leftNow = guideLeft(guide, now);
+  const tickedAt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!phaseKey || leftNow < 1 || leftNow > 3) return;
+    const k = `${phaseKey}:${leftNow}`;
+    if (tickedAt.current === k) return;
+    tickedAt.current = k;
+    haptic(15);
+  }, [phaseKey, leftNow]);
+
+  // Keep the screen awake while training (Screen Wake Lock API).
+  const training = !!session && session.status === 'in_progress';
+  useEffect(() => {
+    if (!training || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let alive = true;
+    const request = async () => {
+      try {
+        lock = await navigator.wakeLock.request('screen');
+      } catch {
+        /* denied or unsupported — fine */
+      }
+    };
+    void request();
+    const onVisible = () => {
+      if (alive && document.visibilityState === 'visible') void request();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      alive = false;
+      document.removeEventListener('visibilitychange', onVisible);
+      void lock?.release().catch(() => {});
+    };
+  }, [training]);
 
   async function saveRepField(ex: SessionExercise, s: SetEntry, field: 'targetReps' | 'actualReps', displayValue: number) {
     if (!session || s.completed) return;
@@ -447,7 +501,7 @@ function WorkoutScreen() {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-12 pt-8 sm:px-5">
         <div className="animate-rise">
-          <span className="grid h-14 w-14 place-items-center rounded-full bg-primary text-on-primary"><Check className="h-7 w-7" aria-hidden /></span>
+          <span className="btn-3d-primary grid h-14 w-14 place-items-center rounded-full text-on-primary"><Check className="h-7 w-7" aria-hidden /></span>
           <h1 className="mt-5 text-4xl font-semibold">Workout done</h1>
           <p className="mt-1 text-muted">{session.name}</p>
         </div>
@@ -494,8 +548,8 @@ function WorkoutScreen() {
         </Surface>
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link href="/dashboard" className="inline-flex h-12 items-center rounded-full bg-primary px-6 font-semibold text-on-primary">Back to home</Link>
-          <Link href="/progress" className="inline-flex h-12 items-center rounded-full bg-soft px-6 font-semibold">See progress</Link>
+          <Link href="/dashboard" className="btn-3d-primary pressable inline-flex h-12 items-center rounded-full px-6 font-semibold text-on-primary">Back to home</Link>
+          <Link href="/progress" className="btn-3d-secondary pressable inline-flex h-12 items-center rounded-full px-6 font-semibold">See progress</Link>
         </div>
       </div>
     );
@@ -503,256 +557,398 @@ function WorkoutScreen() {
 
   /* ---------- active logger ---------- */
   const { setsDone, setsTotal } = session.totals;
-  const resting = guide?.kind === 'rest';
-  const working = guide?.kind === 'work';
   const fill = guideProgress(guide, now);
   const left = guideLeft(guide, now);
+  const overall = setsTotal ? (setsDone / setsTotal) * 100 : 0;
+  const upNext = guide ? null : findNextIncomplete(session);
+  const current = activePair ?? upNext;
+  const phase: Phase = guide ? guide.kind : upNext ? 'idle' : 'done';
+  const urgent = !!guide && left > 0 && left <= 3;
+  const timeUp = guide?.kind === 'work' && left === 0;
+  const nextAfterRest = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId) : null;
+  const tint = PHASE_RGB[phase].a;
+
+  const PHASE_LABEL: Record<Phase, string> = {
+    work: timeUp ? 'Time’s up' : 'Working',
+    rest: 'Resting',
+    idle: setsDone ? 'Ready' : 'Get ready',
+    done: 'All sets done',
+  };
+
+  const skipRest = () => {
+    if (!guide) return;
+    const following = findNextIncomplete(session, guide.setId);
+    if (following) startWork(following.ex, following.set);
+    else {
+      setGuide(null);
+      if (isAuto) setSheet('finish');
+    }
+  };
+  const openFinish = () => {
+    setErr(null);
+    setSheet('finish');
+  };
+
+  const action =
+    phase === 'work' && activePair
+      ? { label: 'Done set', icon: Check, onClick: () => void completeSetAuto(activePair.ex, activePair.set), busy: busySet === activePair.set.id }
+      : phase === 'rest'
+        ? { label: 'Skip rest', icon: SkipForward, onClick: skipRest, busy: false }
+        : phase === 'idle' && upNext
+          ? { label: setsDone ? 'Start next set' : 'Start first set', icon: Play, onClick: () => startWork(upNext.ex, upNext.set), busy: false }
+          : { label: 'Finish workout', icon: Flag, onClick: openFinish, busy: false };
+  const ActionIcon = action.icon;
 
   return (
-    <div className="mx-auto min-h-dvh max-w-2xl bg-black px-3 pb-44 pt-2 text-zinc-300 sm:px-5">
-      <header className="sticky top-0 z-20 -mx-3 mb-2 flex items-center gap-2 bg-black/95 px-3 py-2 sm:-mx-5 sm:px-5">
-        <Link href="/dashboard" aria-label="Leave logger (progress is saved)" className="grid h-9 w-9 place-items-center rounded-full bg-zinc-900 text-zinc-400">
+    <div className="relative min-h-dvh overflow-x-hidden bg-black text-zinc-300">
+      {/* Phase lighting: the whole screen glows green while working, blue while resting. */}
+      {(['work', 'rest', 'idle', 'done'] as Phase[]).map((p) => (
+        <div
+          key={p}
+          aria-hidden
+          className="pointer-events-none fixed inset-0 transition-opacity duration-700"
+          style={{
+            opacity: phase === p ? 1 : 0,
+            background: `radial-gradient(75% 55% at 50% 40%, rgb(${PHASE_RGB[p].a} / ${p === 'idle' ? 0.07 : 0.2}), transparent 70%), radial-gradient(60% 40% at 50% 110%, rgb(${PHASE_RGB[p].b} / ${p === 'idle' ? 0.05 : 0.16}), transparent 70%)`,
+          }}
+        />
+      ))}
+
+      <header className="relative z-20 mx-auto flex max-w-2xl items-center gap-2 px-3 pb-2 pt-[calc(0.5rem+env(safe-area-inset-top))] sm:px-5">
+        <Link
+          href="/dashboard"
+          aria-label="Leave logger (progress is saved)"
+          className="pressable grid h-10 w-10 place-items-center rounded-full bg-white/[0.06] text-zinc-300 ring-1 ring-white/10 backdrop-blur"
+        >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-sm font-semibold leading-tight text-zinc-500 sm:text-base">{session.name}</h1>
-          {isAuto && <p className="text-[10px] uppercase tracking-wide text-emerald-600">Auto · hands-free sets</p>}
+          <h1 className="truncate font-display text-sm font-semibold leading-tight text-zinc-200 sm:text-base">{session.name}</h1>
+          <p className="num text-[11px] text-zinc-500">
+            <ElapsedClock since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · Auto' : ''}
+          </p>
         </div>
         <button
           type="button"
           onClick={() => setLogOpen((v) => !v)}
-          className="rounded-full bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-400 ring-1 ring-zinc-800"
+          aria-expanded={logOpen}
+          className={cn(
+            'pressable inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ring-1 backdrop-blur',
+            logOpen ? 'bg-white text-black ring-white' : 'bg-white/[0.06] text-zinc-300 ring-white/10',
+          )}
         >
-          {logOpen ? 'Hide log' : 'Show log'}
+          {logOpen ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ListChecks className="h-4 w-4" aria-hidden />}
+          {logOpen ? 'Timer' : 'Log'}
         </button>
+        {setsDone > 0 && (
+          <button
+            type="button"
+            onClick={openFinish}
+            className="pressable inline-flex h-10 items-center rounded-full bg-white/[0.06] px-3.5 text-xs font-semibold text-zinc-300 ring-1 ring-white/10 backdrop-blur"
+          >
+            Finish
+          </button>
+        )}
       </header>
 
-      <section className="mb-4 rounded-3xl bg-zinc-950 px-4 py-5 text-center ring-1 ring-zinc-900">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-zinc-600">Session time</p>
-        <ElapsedClock since={session.startedAt} className="mt-2 block font-display text-5xl font-semibold leading-none tracking-tight text-white sm:text-6xl" />
-        <p className="num mt-3 text-xs text-zinc-600">
-          {setsDone} / {setsTotal} sets
-        </p>
-      </section>
-
-      {/* Active set / rest hero — minimal interaction */}
-      {guide && activePair && (
-        <section className="mb-4 overflow-hidden rounded-3xl bg-zinc-950 ring-1 ring-zinc-900">
-          <div className="relative px-4 py-6 text-center">
-            <div
-              className={cn(
-                'pointer-events-none absolute inset-0 transition-[width] duration-100 ease-linear',
-                guide.kind === 'work' ? 'bg-emerald-500/20' : 'bg-sky-500/15',
-              )}
-              style={{ width: `${fill}%` }}
-              aria-hidden
-            />
-            <div className="relative">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-zinc-500">
-                {guide.kind === 'work' ? 'Working' : 'Rest'}
-              </p>
-              <h2 className="mt-2 font-display text-xl font-semibold text-white sm:text-2xl">{activePair.ex.exercise.name}</h2>
-              <p className="mt-1 text-sm text-zinc-500">
-                Set {activePair.set.setNumber}
-                {guide.kind === 'work'
-                  ? ` · ~${guide.durationSec}s work`
-                  : ` · ${guide.durationSec}s rest`}
-              </p>
-              <p className="num mt-4 font-display text-6xl font-semibold tracking-tight text-white sm:text-7xl">
-                {clock(left)}
-              </p>
-              <ProgressBar
-                className={cn('mx-auto mt-4 h-2 max-w-xs bg-zinc-900', guide.kind === 'work' ? '[&>div]:bg-emerald-400' : '[&>div]:bg-sky-400')}
-                value={fill}
-              />
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                {guide.kind === 'work' ? (
-                  <Button
-                    size="sm"
-                    onClick={() => void completeSetAuto(activePair.ex, activePair.set)}
-                    disabled={busySet === activePair.set.id}
+      <AnimatePresence mode="wait" initial={false}>
+        {!logOpen ? (
+          /* ---------------- Focus: only the timer ---------------- */
+          <motion.main
+            key="focus"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            className="relative z-10 mx-auto flex min-h-[calc(100dvh-4.5rem-env(safe-area-inset-top))] max-w-md flex-col items-center justify-center px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+          >
+            <PhaseRing phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} overall={overall} urgent={urgent}>
+              <div className="flex flex-col items-center">
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.span
+                    key={PHASE_LABEL[phase]}
+                    initial={{ opacity: 0, y: 8, scale: 0.9 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.9 }}
+                    transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                    className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-[0.2em]"
+                    style={{ color: `rgb(${tint})`, backgroundColor: `rgb(${tint} / 0.12)`, boxShadow: `inset 0 0 0 1px rgb(${tint} / 0.3)` }}
                   >
-                    Done early
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="bg-zinc-900 text-zinc-200 ring-zinc-700"
-                    onClick={() => {
-                      const following = findNextIncomplete(session, guide.setId);
-                      if (following) startWork(following.ex, following.set);
-                      else {
-                        setGuide(null);
-                        setSheet('finish');
-                      }
-                    }}
-                  >
-                    Skip rest
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+                    <span
+                      className={cn('h-1.5 w-1.5 rounded-full', (phase === 'work' || phase === 'rest') && 'animate-pulse')}
+                      style={{ backgroundColor: `rgb(${tint})` }}
+                      aria-hidden
+                    />
+                    {PHASE_LABEL[phase]}
+                  </motion.span>
+                </AnimatePresence>
 
-      {err && <div className="mb-2"><Notice>{err}</Notice></div>}
-
-      <div
-        className={cn(
-          'space-y-2.5 transition-opacity duration-300',
-          isAuto && !logOpen && (working || resting) ? 'pointer-events-none opacity-[0.22]' : 'opacity-100',
-        )}
-      >
-        {session.exercises.map((ex) => {
-          const u = unitFor(ex.exercise);
-          const range = pickerRange(ex.exercise);
-          return (
-            <Surface key={ex.exercise.id} className="overflow-visible border-0 bg-zinc-950 p-3 ring-1 ring-zinc-900 sm:p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 className="truncate font-display text-base font-semibold leading-snug text-zinc-200">{ex.exercise.name}</h2>
-                  <HowToButton
-                    className="mt-1.5 border-0 bg-zinc-900 text-emerald-400 ring-emerald-800/60 hover:bg-zinc-800"
-                    onClick={() => setHowto(ex.exercise)}
-                  />
+                <div className="mt-3 h-[4.5rem] sm:h-20" aria-live="off">
+                  {phase === 'work' || phase === 'rest' ? (
+                    <motion.span
+                      key={urgent ? left : 'steady'}
+                      initial={urgent ? { scale: 1.25, opacity: 0.6 } : false}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ type: 'spring', stiffness: 500, damping: 22 }}
+                      className="num block font-display text-[4.25rem] font-semibold leading-none tracking-tight text-white sm:text-7xl"
+                      style={urgent ? { color: `rgb(${tint})`, textShadow: `0 0 24px rgb(${tint} / 0.6)` } : undefined}
+                    >
+                      {clock(left)}
+                    </motion.span>
+                  ) : phase === 'idle' ? (
+                    <ElapsedClock
+                      since={session.startedAt}
+                      className="block font-display text-[4.25rem] font-semibold leading-none tracking-tight text-white sm:text-7xl"
+                    />
+                  ) : (
+                    <span className="num block font-display text-[4.25rem] font-semibold leading-none tracking-tight text-white sm:text-7xl">
+                      {setsDone}/{setsTotal}
+                    </span>
+                  )}
                 </div>
-                <p className="shrink-0 text-[11px] text-zinc-600">
-                  {ex.exercise.type === 'strength' ? `${ex.restSeconds}s rest` : u.label}
+                <p className="mt-1 text-xs text-zinc-500">
+                  {phase === 'work'
+                    ? timeUp
+                      ? 'Tap Done set when finished'
+                      : `of ${clock(guide!.durationSec)} set`
+                    : phase === 'rest'
+                      ? 'Breathe · recover'
+                      : phase === 'idle'
+                        ? 'Session time'
+                        : 'Great work'}
                 </p>
               </div>
+            </PhaseRing>
 
-              <div className="mt-2 space-y-1.5">
-                <div className="flex items-center gap-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-600 sm:gap-2">
-                  <span className="w-5" />
-                  <span className="w-14 text-center sm:w-16">Tgt</span>
-                  {ex.exercise.weighted && <span className="w-14 text-center sm:w-16">Kg</span>}
-                  <span className="w-14 text-center sm:w-16">Act</span>
-                  <span className="w-9" />
-                </div>
-                {ex.sets.map((s) => {
-                  const d = draftOf(s);
-                  const locked = s.completed;
-                  const isActive = guide?.setId === s.id;
-                  const rowFill = locked ? 100 : isActive ? fill : 0;
-                  return (
-                    <div key={s.id}>
-                      <div
-                        className={cn(
-                          'relative rounded-xl ring-1 transition-[box-shadow,ring-color] duration-300',
-                          locked ? 'ring-emerald-800/80' : isActive ? 'ring-emerald-500/70' : 'ring-transparent',
-                        )}
-                      >
-                        <div
-                          className={cn(
-                            'pointer-events-none absolute inset-y-0 left-0 overflow-hidden rounded-xl transition-[width] duration-100 ease-linear',
-                            locked
-                              ? 'bg-emerald-500/25'
-                              : guide?.kind === 'rest' && isActive
-                                ? 'bg-sky-500/20'
-                                : 'bg-emerald-500/20',
-                          )}
-                          style={{ width: `${rowFill}%` }}
-                          aria-hidden
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={`${phase}:${current?.set.id ?? 'none'}`}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.25 }}
+                className="mt-7 min-h-[4.5rem] text-center"
+              >
+                {phase === 'rest' ? (
+                  nextAfterRest ? (
+                    <>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Up next</p>
+                      <h2 className="mt-1 font-display text-2xl font-semibold text-white">{nextAfterRest.ex.exercise.name}</h2>
+                      <p className="num mt-0.5 text-sm text-zinc-400">
+                        Set {nextAfterRest.set.setNumber} of {nextAfterRest.ex.sets.length}
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-zinc-400">That was the last set.</p>
+                  )
+                ) : current ? (
+                  <>
+                    <h2 className="font-display text-2xl font-semibold text-white">{current.ex.exercise.name}</h2>
+                    <p className="num mt-0.5 text-sm text-zinc-400">
+                      Set {current.set.setNumber} of {current.ex.sets.length}
+                      {current.ex.exercise.weighted && draftOf(current.set).weight ? ` · ${draftOf(current.set).weight} kg` : ''}
+                      {draftOf(current.set).target != null ? ` · ${draftOf(current.set).target} ${unitFor(current.ex.exercise).unit}` : ''}
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-zinc-400">Every set is logged. Save the workout when you’re ready.</p>
+                )}
+              </motion.div>
+            </AnimatePresence>
+
+            <button
+              type="button"
+              onClick={action.onClick}
+              disabled={action.busy}
+              className="btn-tint pressable mt-5 inline-flex h-16 w-full max-w-xs items-center justify-center gap-2 rounded-full text-lg font-semibold text-black disabled:opacity-60"
+              style={{ '--tint': tint } as CSSProperties}
+            >
+              {action.busy ? <Spinner className="h-5 w-5 text-black" /> : <ActionIcon className="h-5 w-5" aria-hidden />}
+              {action.label}
+            </button>
+
+            {current && phase !== 'rest' && (
+              <HowToButton
+                className="mt-4 border-0 bg-white/[0.05] text-zinc-400 ring-white/10 hover:bg-white/10"
+                onClick={() => setHowto(current.ex.exercise)}
+              />
+            )}
+            {rowError && <p className="mt-3 text-center text-sm text-danger" role="alert">{rowError.msg}</p>}
+            {err && <div className="mt-3 w-full"><Notice>{err}</Notice></div>}
+          </motion.main>
+        ) : (
+          /* ---------------- Log: full set list on demand ---------------- */
+          <motion.main
+            key="log"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ type: 'spring', stiffness: 320, damping: 32 }}
+            className="relative z-10 mx-auto max-w-2xl px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5"
+          >
+            <button
+              type="button"
+              onClick={() => setLogOpen(false)}
+              className="pressable sticky top-2 z-20 mb-3 flex w-full items-center gap-3 rounded-[22px] bg-zinc-950/85 p-2 pr-4 text-left ring-1 ring-white/10 backdrop-blur-xl"
+              style={{ boxShadow: `0 12px 30px -12px rgb(${tint} / 0.45)` }}
+              aria-label="Back to timer"
+            >
+              <PhaseRing size="sm" phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} overall={overall} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: `rgb(${tint})` }}>
+                  {PHASE_LABEL[phase]}
+                </span>
+                <span className="block truncate text-sm font-semibold text-white">{current?.ex.exercise.name ?? session.name}</span>
+              </span>
+              <span className="num font-display text-2xl font-semibold text-white">
+                {guide ? clock(left) : <ElapsedClock since={session.startedAt} />}
+              </span>
+            </button>
+
+            {err && <div className="mb-2"><Notice>{err}</Notice></div>}
+
+            <div className="space-y-2.5">
+              {session.exercises.map((ex) => {
+                const u = unitFor(ex.exercise);
+                const range = pickerRange(ex.exercise);
+                return (
+                  <section
+                    key={ex.exercise.id}
+                    className="rounded-[22px] bg-zinc-950/90 p-3 ring-1 ring-white/[0.07] sm:p-4"
+                    style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 30px -14px rgb(0 0 0 / 0.9)' }}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h2 className="truncate font-display text-base font-semibold leading-snug text-zinc-100">{ex.exercise.name}</h2>
+                        <HowToButton
+                          className="mt-1.5 border-0 bg-white/[0.05] text-emerald-400 ring-emerald-800/60 hover:bg-white/10"
+                          onClick={() => setHowto(ex.exercise)}
                         />
-                        <div className={cn('relative flex items-center gap-1.5 p-1.5 sm:gap-2', locked ? 'bg-emerald-950/40' : 'bg-zinc-900/80')}>
-                          <span className="num grid h-8 w-5 shrink-0 place-items-center text-xs font-semibold text-zinc-600">{s.setNumber}</span>
-                          <CircularRepPicker
-                            value={d.target}
-                            min={range.min}
-                            max={range.max}
-                            step={range.step}
-                            maxTicks={8}
-                            unit={range.unit}
-                            disabled={locked}
-                            aria-label={`Target ${u.label.toLowerCase()}, set ${s.setNumber}`}
-                            onChange={(n) => saveRepField(ex, s, 'targetReps', n)}
-                          />
-                          {ex.exercise.weighted && (
-                            <CircularRepPicker
-                              value={(() => {
-                                const w = num(d.weight);
-                                return Number.isFinite(w) ? w : null;
-                              })()}
-                              min={0}
-                              max={300}
-                              step={2.5}
-                              maxTicks={8}
-                              decimals={1}
-                              unit="kg"
-                              disabled={locked}
-                              aria-label={`Weight in kg, set ${s.setNumber}`}
-                              onChange={(n) => patchDraft(s.id, { weight: String(n) }, s)}
-                            />
-                          )}
-                          <CircularRepPicker
-                            value={d.reps}
-                            min={range.min}
-                            max={range.max}
-                            step={range.step}
-                            maxTicks={8}
-                            unit={range.unit}
-                            disabled={locked}
-                            aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
-                            onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => toggleSet(ex, s)}
-                            disabled={busySet === s.id}
-                            aria-pressed={locked}
-                            aria-label={locked ? `Undo set ${s.setNumber}` : `Complete set ${s.setNumber}`}
-                            className={cn(
-                              'grid h-9 w-9 shrink-0 place-items-center rounded-full ring-1 transition duration-200 active:scale-95',
-                              locked ? 'bg-emerald-500 text-black ring-emerald-400' : 'bg-zinc-950 text-zinc-500 ring-zinc-700 hover:text-zinc-200',
-                            )}
-                          >
-                            {busySet === s.id ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" aria-hidden />}
-                          </button>
-                        </div>
                       </div>
-                      {locked && s.restSeconds != null && (
-                        <p className="num px-2 pt-0.5 text-[11px] text-zinc-600">Rested {clock(s.restSeconds)}</p>
-                      )}
-                      {isActive && !locked && (
-                        <p className="num px-2 pt-0.5 text-[11px] text-emerald-500/80">
-                          {guide?.kind === 'work' ? `Filling · ${clock(left)} left` : `Rest · ${clock(left)}`}
-                        </p>
-                      )}
-                      {rowError?.id === s.id && <p className="px-2 pt-0.5 text-xs text-danger" role="alert">{rowError.msg}</p>}
+                      <p className="shrink-0 text-[11px] text-zinc-500">
+                        {ex.exercise.type === 'strength' ? `${ex.restSeconds}s rest` : u.label}
+                      </p>
                     </div>
-                  );
-                })}
-              </div>
 
-              {!isAuto && (
-                <Button variant="ghost" size="sm" className="mt-1 text-zinc-500" onClick={() => addSet(ex)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
-                  Add set
-                </Button>
-              )}
-            </Surface>
-          );
-        })}
-      </div>
+                    <div className="mt-2 space-y-1.5">
+                      <div className="flex items-center gap-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-600 sm:gap-2">
+                        <span className="w-5" />
+                        <span className="w-14 text-center sm:w-16">Tgt</span>
+                        {ex.exercise.weighted && <span className="w-14 text-center sm:w-16">Kg</span>}
+                        <span className="w-14 text-center sm:w-16">Act</span>
+                        <span className="w-9" />
+                      </div>
+                      {ex.sets.map((s) => {
+                        const d = draftOf(s);
+                        const locked = s.completed;
+                        const isActive = guide?.setId === s.id;
+                        const rowFill = locked ? 100 : isActive ? fill : 0;
+                        return (
+                          <div key={s.id}>
+                            <div
+                              className={cn(
+                                'relative overflow-hidden rounded-2xl ring-1 transition-[box-shadow,ring-color] duration-300',
+                                locked ? 'ring-emerald-700/60' : isActive ? (guide?.kind === 'rest' ? 'ring-sky-400/60' : 'ring-emerald-400/70') : 'ring-white/[0.04]',
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  'pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear',
+                                  locked ? 'bg-emerald-500/20' : guide?.kind === 'rest' && isActive ? 'bg-sky-500/20' : 'bg-emerald-500/20',
+                                )}
+                                style={{ width: `${rowFill}%` }}
+                                aria-hidden
+                              />
+                              <div className={cn('relative flex items-center gap-1.5 p-1.5 sm:gap-2', locked ? 'bg-emerald-950/30' : 'bg-white/[0.03]')}>
+                                <span className="num grid h-8 w-5 shrink-0 place-items-center text-xs font-semibold text-zinc-500">{s.setNumber}</span>
+                                <CircularRepPicker
+                                  value={d.target}
+                                  min={range.min}
+                                  max={range.max}
+                                  step={range.step}
+                                  maxTicks={8}
+                                  unit={range.unit}
+                                  disabled={locked}
+                                  aria-label={`Target ${u.label.toLowerCase()}, set ${s.setNumber}`}
+                                  onChange={(n) => saveRepField(ex, s, 'targetReps', n)}
+                                />
+                                {ex.exercise.weighted && (
+                                  <CircularRepPicker
+                                    value={(() => {
+                                      const w = num(d.weight);
+                                      return Number.isFinite(w) ? w : null;
+                                    })()}
+                                    min={0}
+                                    max={300}
+                                    step={2.5}
+                                    maxTicks={8}
+                                    decimals={1}
+                                    unit="kg"
+                                    disabled={locked}
+                                    aria-label={`Weight in kg, set ${s.setNumber}`}
+                                    onChange={(n) => patchDraft(s.id, { weight: String(n) }, s)}
+                                  />
+                                )}
+                                <CircularRepPicker
+                                  value={d.reps}
+                                  min={range.min}
+                                  max={range.max}
+                                  step={range.step}
+                                  maxTicks={8}
+                                  unit={range.unit}
+                                  disabled={locked}
+                                  aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
+                                  onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => toggleSet(ex, s)}
+                                  disabled={busySet === s.id}
+                                  aria-pressed={locked}
+                                  aria-label={locked ? `Undo set ${s.setNumber}` : `Complete set ${s.setNumber}`}
+                                  className={cn(
+                                    'pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full',
+                                    locked ? 'btn-tint text-black' : 'bg-white/[0.04] text-zinc-500 ring-1 ring-white/15 hover:text-zinc-200',
+                                  )}
+                                  style={locked ? ({ '--tint': PHASE_RGB.work.a } as CSSProperties) : undefined}
+                                >
+                                  {busySet === s.id ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" aria-hidden />}
+                                </button>
+                              </div>
+                            </div>
+                            {locked && s.restSeconds != null && (
+                              <p className="num px-2 pt-0.5 text-[11px] text-zinc-600">Rested {clock(s.restSeconds)}</p>
+                            )}
+                            {rowError?.id === s.id && <p className="px-2 pt-0.5 text-xs text-danger" role="alert">{rowError.msg}</p>}
+                          </div>
+                        );
+                      })}
+                    </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-black/95 backdrop-blur">
-        <div className="mx-auto max-w-2xl space-y-2 px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-5">
-          {!guide && (
-            <div className="flex items-center justify-center gap-2 text-zinc-500">
-              <Timer className="h-4 w-4 text-emerald-400" aria-hidden />
-              <ElapsedClock since={session.startedAt} className="text-lg font-semibold text-white" />
+                    {!isAuto && (
+                      <Button variant="ghost" size="sm" className="mt-1 text-zinc-500 hover:bg-white/5" onClick={() => addSet(ex)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
+                        Add set
+                      </Button>
+                    )}
+                  </section>
+                );
+              })}
             </div>
-          )}
-          <div className="flex items-center gap-4">
+          </motion.main>
+        )}
+      </AnimatePresence>
+
+      {logOpen && (
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-black/80 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-2xl items-center gap-4 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-5">
             <div className="min-w-0 flex-1">
               <p className="num mb-1.5 text-sm text-zinc-500">{setsDone} of {setsTotal} sets</p>
-              <ProgressBar className="bg-zinc-900 [&>div]:bg-emerald-400" value={setsTotal ? (setsDone / setsTotal) * 100 : 0} />
+              <ProgressBar className="bg-zinc-900 shadow-none [&>div]:bg-emerald-400" value={overall} />
             </div>
-            <Button onClick={() => { setErr(null); setSheet('finish'); }} disabled={setsDone === 0}>Finish</Button>
+            <Button onClick={openFinish} disabled={setsDone === 0}>Finish</Button>
           </div>
         </div>
-      </div>
+      )}
 
       <Sheet open={sheet === 'finish'} onClose={() => setSheet(null)} title="Finish workout?">
         <p className="text-muted">
@@ -769,7 +965,7 @@ function WorkoutScreen() {
             rows={3}
             maxLength={1000}
             placeholder="How did it feel?"
-            className="w-full resize-none rounded-xl bg-soft p-3 text-base ring-1 ring-transparent focus:ring-primary"
+            className="well-3d w-full resize-none rounded-2xl p-3 text-base ring-1 ring-transparent focus:ring-primary"
           />
         </label>
         {err && <div className="mt-3"><Notice>{err}</Notice></div>}

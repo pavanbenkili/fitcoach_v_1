@@ -139,11 +139,11 @@ export function StartWorkoutSheet({
                   {view.focus} · ~{view.estMinutes} min · {view.exercises.length} moves
                 </p>
                 {view.exercises.length === 0 ? (
-                  <p className="mt-3 rounded-2xl bg-soft px-4 py-6 text-center text-sm text-muted">
+                  <p className="mt-3 well-3d rounded-2xl px-4 py-6 text-center text-sm text-muted">
                     This day has no exercises yet. Edit the plan first.
                   </p>
                 ) : (
-                  <ol className="mt-3 divide-y divide-line/50 overflow-hidden rounded-2xl bg-surface ring-1 ring-line/50">
+                  <ol className="mt-3 divide-y divide-line/50 surface-3d overflow-hidden rounded-2xl">
                     {view.exercises.map((pe, i) => (
                       <li key={pe.id} className="flex items-start justify-between gap-3 px-3.5 py-3 text-sm">
                         <span className="min-w-0">

@@ -29,7 +29,7 @@ export default function ProgressPage() {
           action={
             <Link
               href="/dashboard"
-              className="inline-flex h-11 items-center rounded-full bg-primary px-5 font-semibold text-on-primary"
+              className="inline-flex h-11 items-center btn-3d-primary pressable rounded-full px-5 font-semibold text-on-primary"
             >
               Go to today
             </Link>

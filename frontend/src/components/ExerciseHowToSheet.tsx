@@ -52,13 +52,13 @@ export function ExerciseHowToSheet({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[190] flex flex-col justify-end bg-black/50 sm:items-center sm:justify-center sm:p-6"
+      className="fixed inset-0 z-[190] flex flex-col justify-end bg-black/50 backdrop-blur-[3px] sm:items-center sm:justify-center sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-labelledby="howto-title"
     >
       <button type="button" className="absolute inset-0 cursor-default" aria-label="Close" onClick={onClose} />
-      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-xl sm:max-w-lg sm:rounded-3xl">
+      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden surface-3d rounded-t-[28px] shadow-elev-3 sm:max-w-lg sm:rounded-[28px]">
         <div className="flex items-start justify-between gap-3 border-b border-line/50 px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">How to perform</p>

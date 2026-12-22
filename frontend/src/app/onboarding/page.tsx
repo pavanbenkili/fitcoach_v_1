@@ -439,7 +439,7 @@ function ChoiceCard({
       )}
     >
       {icon && (
-        <span className={cn('grid h-12 w-12 shrink-0 place-items-center rounded-xl', selected ? 'bg-primary text-on-primary' : 'bg-soft text-ink')}>{icon}</span>
+        <span className={cn('grid h-12 w-12 shrink-0 place-items-center rounded-xl', selected ? 'btn-3d-primary text-on-primary' : 'tile-3d text-ink')}>{icon}</span>
       )}
       <span className="min-w-0">
         <span className="block font-display text-lg font-semibold leading-snug">{title}</span>
@@ -592,7 +592,7 @@ function StepReview({ form, set, editing }: { form: Form; set: SetFn; editing: b
       </div>
       <p className="mt-3 text-sm text-muted">Nothing to avoid? Leave them all unselected. For pain or an injury, check with a doctor or physiotherapist first.</p>
 
-      <dl className="mt-8 divide-y divide-line/60 rounded-2xl bg-surface ring-1 ring-line/50">
+      <dl className="mt-8 divide-y divide-line/60 rounded-2xl surface-3d">
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-baseline justify-between gap-4 px-4 py-3">
             <dt className="text-muted">{k}</dt>

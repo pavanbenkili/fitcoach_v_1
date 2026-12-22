@@ -1,10 +1,12 @@
 'use client';
 
 import { CalendarDays, Dumbbell, House, Shield, TrendingUp, User } from 'lucide-react';
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { haptic } from '@/lib/haptics';
 import { Logo } from './Logo';
 import { PageFade } from './PageFade';
 import { SignOutButton } from './SignOutButton';
@@ -20,6 +22,8 @@ const BASE_NAV = [
   { href: '/profile', label: 'You', icon: User },
 ];
 
+const BUBBLE_SPRING = { type: 'spring', stiffness: 480, damping: 36, mass: 0.8 } as const;
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { me } = useAuth();
@@ -27,36 +31,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const nav = me?.user.isAdmin
     ? [...BASE_NAV.slice(0, -1), { href: '/admin', label: 'Admin', icon: Shield }, BASE_NAV[BASE_NAV.length - 1]]
     : BASE_NAV;
+  const current = nav.findIndex((n) => isActive(n.href));
+
+  /** Tabs to the right slide in from the right, tabs to the left from the left — like a native tab pager. */
+  const directionTo = (index: number) =>
+    current < 0 || index === current ? undefined : index > current ? ['nav-forward'] : ['nav-back'];
 
   return (
-    <div className="min-h-dvh bg-bg lg:flex">
-      <aside className="hidden border-r border-line/50 bg-surface/80 px-3 py-5 lg:fixed lg:inset-y-0 lg:flex lg:w-56 lg:flex-col">
+    <div className="min-h-dvh lg:flex">
+      <aside
+        style={{ viewTransitionName: 'side-nav' }}
+        className="glass hidden px-3 py-5 lg:fixed lg:inset-y-3 lg:left-3 lg:flex lg:w-56 lg:flex-col lg:rounded-[28px]"
+      >
         <Link href="/dashboard" className="px-2" aria-label="FitCoach home">
           <Logo />
         </Link>
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label="Main">
-          {nav.map(({ href, label, icon: Icon }) => {
+          {nav.map(({ href, label, icon: Icon }, i) => {
             const active = isActive(href);
             return (
               <Link
                 key={href}
                 href={href}
+                transitionTypes={directionTo(i)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium transition-colors duration-150',
-                  active ? 'bg-primary-soft text-ink' : 'text-muted hover:bg-soft/80 hover:text-ink',
+                  'pressable relative flex h-11 items-center gap-3 rounded-2xl px-3 text-sm font-medium',
+                  active ? 'text-ink' : 'text-muted hover:bg-soft/70 hover:text-ink',
                 )}
               >
-                <Icon className="h-[18px] w-[18px] shrink-0 opacity-90" aria-hidden />
-                {label}
+                {active && (
+                  <motion.span
+                    layoutId="side-pill"
+                    aria-hidden
+                    className="absolute inset-0 rounded-2xl bg-primary-soft shadow-elev-1"
+                    transition={BUBBLE_SPRING}
+                  />
+                )}
+                <Icon className={cn('relative h-[18px] w-[18px] shrink-0', active && 'text-primary')} aria-hidden />
+                <span className="relative">{label}</span>
               </Link>
             );
           })}
         </nav>
       </aside>
 
-      <div className="min-w-0 flex-1 lg:pl-56">
-        <header className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line/40 bg-bg/85 px-3 backdrop-blur-md sm:px-5 lg:px-8">
+      <div className="min-w-0 flex-1 lg:pl-[15.5rem]">
+        <header
+          style={{ viewTransitionName: 'app-header' }}
+          className="sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] items-end justify-between border-b border-line/30 bg-bg/70 px-3 pb-1.5 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150 sm:px-5 lg:border-transparent lg:bg-transparent lg:px-8 lg:backdrop-blur-none"
+        >
           <Link
             href="/dashboard"
             aria-label="FitCoach home"
@@ -70,37 +94,55 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[5rem] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
           <PageFade>{children}</PageFade>
         </main>
       </div>
 
+      {/* Floating glass dock (phones / tablets) */}
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-line/40 bg-surface/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+        style={{ viewTransitionName: 'tab-bar' }}
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
       >
-        <ul className={cn('grid', nav.length >= 6 ? 'grid-cols-6' : 'grid-cols-5')}>
-          {nav.map(({ href, label, icon: Icon }) => {
+        <ul
+          className={cn(
+            'glass pointer-events-auto mx-auto grid max-w-md gap-1 rounded-[26px] p-1.5',
+            nav.length >= 6 ? 'grid-cols-6' : 'grid-cols-5',
+          )}
+        >
+          {nav.map(({ href, label, icon: Icon }, i) => {
             const active = isActive(href);
             return (
               <li key={href}>
                 <Link
                   href={href}
+                  transitionTypes={directionTo(i)}
+                  onPointerDown={() => !active && haptic(8)}
                   aria-current={active ? 'page' : undefined}
                   aria-label={label}
-                  className={cn(
-                    'relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-semibold tracking-wide transition-colors duration-150',
-                    active ? 'text-primary' : 'text-muted',
-                  )}
+                  className="pressable relative flex h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10px] font-semibold tracking-wide"
                 >
                   {active && (
-                    <span
-                      className="absolute inset-x-3 top-0 h-0.5 rounded-full bg-primary"
+                    <motion.span
+                      layoutId="tab-bubble"
                       aria-hidden
+                      className="absolute inset-0 rounded-[20px] bg-primary-soft shadow-elev-1"
+                      transition={BUBBLE_SPRING}
                     />
                   )}
-                  <Icon className="h-[20px] w-[20px]" strokeWidth={active ? 2.25 : 1.75} aria-hidden />
-                  <span className={cn(active ? 'text-ink' : 'text-muted')}>{label}</span>
+                  <motion.span
+                    className="relative"
+                    animate={{ y: active ? -1 : 0, scale: active ? 1.12 : 1 }}
+                    transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+                  >
+                    <Icon
+                      className={cn('h-5 w-5', active ? 'text-primary' : 'text-muted')}
+                      strokeWidth={active ? 2.3 : 1.8}
+                      aria-hidden
+                    />
+                  </motion.span>
+                  <span className={cn('relative', active ? 'text-ink' : 'text-muted')}>{label}</span>
                 </Link>
               </li>
             );

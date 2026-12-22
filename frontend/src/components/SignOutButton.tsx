@@ -38,7 +38,7 @@ export function SignOutButton() {
         ask &&
         createPortal(
           <div
-            className="fixed inset-0 z-[200] flex items-end justify-center bg-black/40 p-4 sm:items-center"
+            className="fixed inset-0 z-[200] flex items-end justify-center bg-black/45 p-4 backdrop-blur-[3px] sm:items-center"
             role="dialog"
             aria-modal="true"
             aria-labelledby="signout-title"
@@ -49,7 +49,7 @@ export function SignOutButton() {
               aria-label="Cancel"
               onClick={() => setAsk(false)}
             />
-            <div className="relative w-full max-w-sm rounded-3xl bg-surface p-5 shadow-xl ring-1 ring-line/50">
+            <div className="relative w-full max-w-sm surface-3d rounded-[28px] p-5 shadow-elev-3">
               <div className="mb-3 flex items-start justify-between gap-2">
                 <h2 id="signout-title" className="font-display text-lg font-semibold">
                   Sign out?
@@ -57,7 +57,7 @@ export function SignOutButton() {
                 <button
                   type="button"
                   onClick={() => setAsk(false)}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-soft"
+                  className="tile-3d pressable grid h-8 w-8 place-items-center rounded-full"
                   aria-label="Close"
                 >
                   <X className="h-4 w-4" />

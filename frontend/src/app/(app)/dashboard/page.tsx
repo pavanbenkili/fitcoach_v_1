@@ -33,7 +33,7 @@ export default function DashboardPage() {
     <ContentFade className="space-y-3 sm:space-y-5">
       <header className="flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold sm:text-3xl">
+          <h1 className="truncate text-2xl font-bold sm:text-3xl">
             {greeting()}, {firstName}
           </h1>
           <p className="text-xs text-muted sm:text-sm">
@@ -51,10 +51,10 @@ export default function DashboardPage() {
           body="Generate a famous-style starter split, or design every day yourself."
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Link href="/plan" className="inline-flex h-10 items-center rounded-full bg-primary px-5 text-sm font-semibold text-on-primary">
+              <Link href="/plan" className="btn-3d-primary pressable inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold text-on-primary">
                 Open plan
               </Link>
-              <Link href="/plan?design=1" className="inline-flex h-10 items-center rounded-full bg-soft px-5 text-sm font-semibold">
+              <Link href="/plan?design=1" className="btn-3d-secondary pressable inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
                 Design myself
               </Link>
             </div>
@@ -63,7 +63,7 @@ export default function DashboardPage() {
       )}
 
       {t?.activeSession && (
-        <Surface className="bg-primary-soft ring-primary/30">
+        <Surface tilt className="bg-primary-soft">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs text-muted">In progress</p>
@@ -71,7 +71,7 @@ export default function DashboardPage() {
             </div>
             <Link
               href={`/workout?id=${t.activeSession.id}`}
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-on-primary"
+              className="btn-3d-primary pressable inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-semibold text-on-primary"
             >
               Continue <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
@@ -80,7 +80,7 @@ export default function DashboardPage() {
       )}
 
       {t?.hasPlan && !t.activeSession && t.today && (
-        <Surface>
+        <Surface tilt>
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="text-xs font-medium uppercase tracking-wide text-muted">Today</p>
@@ -114,7 +114,7 @@ export default function DashboardPage() {
       {t?.hasPlan && !t.activeSession && !t.today && (
         <Surface>
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-soft">
+            <span className="tile-3d grid h-11 w-11 shrink-0 place-items-center rounded-2xl">
               <Moon className="h-5 w-5" aria-hidden />
             </span>
             <div className="min-w-0">
@@ -157,9 +157,9 @@ export default function DashboardPage() {
                   <span className={cn('text-[10px]', d.isToday ? 'font-semibold text-ink' : 'text-muted')}>{d.label}</span>
                   <span
                     className={cn(
-                      'grid h-8 w-8 place-items-center rounded-full ring-1 sm:h-9 sm:w-9',
-                      d.done ? 'bg-primary text-on-primary ring-primary' : d.planned ? 'bg-soft ring-line' : 'ring-transparent',
-                      d.isToday && !d.done && 'ring-2 ring-primary',
+                      'grid h-8 w-8 place-items-center rounded-full ring-1 transition-transform duration-300 ease-spring sm:h-9 sm:w-9',
+                      d.done ? 'btn-3d-primary text-on-primary ring-primary/40' : d.planned ? 'tile-3d ring-line/40' : 'well-3d ring-transparent',
+                      d.isToday && !d.done && 'scale-110 ring-2 ring-primary',
                     )}
                   >
                     {d.done ? <Check className="h-4 w-4" aria-label="Done" /> : d.planned ? <Dumbbell className="h-3.5 w-3.5 text-muted" aria-label="Planned" /> : <span className="h-1 w-1 rounded-full bg-line" aria-label="Rest" />}

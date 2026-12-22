@@ -28,6 +28,17 @@ const config: Config = {
         sans: ['var(--font-sans)'],
         display: ['var(--font-display)'],
       },
+      boxShadow: {
+        'elev-1': 'var(--rim), var(--elev-1)',
+        'elev-2': 'var(--rim), var(--elev-2)',
+        'elev-3': 'var(--rim), var(--elev-3)',
+        well: 'var(--well)',
+        glow: 'var(--glow)',
+      },
+      transitionTimingFunction: {
+        spring: 'var(--spring)',
+        'out-expo': 'var(--ease-out)',
+      },
       keyframes: {
         rise: {
           from: { opacity: '0' },

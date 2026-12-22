@@ -2,17 +2,18 @@
 
 import { motion, useReducedMotion } from 'motion/react';
 import { usePathname } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, ViewTransition, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { closeAllNumberPickers } from './CircularRepPicker';
 
 /**
- * Quiet page enter — opacity only, no slide/blur/wait.
- * Those effects felt jarring with App Router swaps.
+ * Route transitions powered by the browser View Transitions API (React <ViewTransition>).
+ * Tab links tag navigations as nav-forward / nav-back for directional slides; anything else
+ * gets a shallow push. Header and tab bar are anchored in CSS (globals.css).
+ * Browsers without support simply swap pages instantly.
  */
 export function PageFade({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const reduce = useReducedMotion();
 
   useEffect(() => {
     closeAllNumberPickers();
@@ -20,26 +21,25 @@ export function PageFade({ children }: { children: ReactNode }) {
   }, [pathname]);
 
   return (
-    <motion.div
+    <ViewTransition
       key={pathname}
-      initial={reduce ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.2, ease: 'easeOut' }}
-      className="min-h-[50dvh]"
+      enter={{ 'nav-forward': 'nav-forward', 'nav-back': 'nav-back', default: 'page-push' }}
+      exit={{ 'nav-forward': 'nav-forward', 'nav-back': 'nav-back', default: 'page-push' }}
+      default="none"
     >
-      {children}
-    </motion.div>
+      <div className="min-h-[50dvh]">{children}</div>
+    </ViewTransition>
   );
 }
 
-/** Soft reveal when skeleton → real content. */
+/** Skeleton → real content: content settles up into place. */
 export function ContentFade({ children, className }: { children: ReactNode; className?: string }) {
   const reduce = useReducedMotion();
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
+      initial={reduce ? false : { opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
       className={cn(className)}
     >
       {children}
