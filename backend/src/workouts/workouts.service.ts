@@ -123,16 +123,28 @@ export class WorkoutsService {
   }
 
   async updateSet(userId: string, sessionId: string, setId: string, dto: UpdateSetDto) {
-    await this.loadOpen(userId, sessionId);
+    // Reps / weight stay editable after a set (or the whole workout) is done; only
+    // ticking sets on or off is limited to a workout that is still running.
+    const session = await this.sessions.findOneBy({ id: sessionId, userId });
+    if (!session) throw new NotFoundException('Workout not found');
+    if (session.status !== 'in_progress' && dto.completed !== undefined) {
+      throw new BadRequestException('This workout is already finished');
+    }
     const set = await this.setLogs.findOneBy({ id: setId, sessionId });
     if (!set) throw new NotFoundException('Set not found');
 
     if (dto.targetReps !== undefined) {
+      if (set.completed && dto.targetReps <= 0) throw new BadRequestException('Target must be at least 1');
       set.targetReps = dto.targetReps;
       set.repMin = dto.targetReps;
       set.repMax = dto.targetReps;
     }
-    if (dto.actualReps !== undefined) set.actualReps = dto.actualReps;
+    if (dto.actualReps !== undefined) {
+      if (set.completed && dto.completed !== false && dto.actualReps <= 0) {
+        throw new BadRequestException('A completed set needs at least 1');
+      }
+      set.actualReps = dto.actualReps;
+    }
     if (dto.actualWeightKg !== undefined) set.actualWeightKg = dto.actualWeightKg;
 
     if (dto.completed !== undefined && dto.completed !== set.completed) {

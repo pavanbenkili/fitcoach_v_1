@@ -19,7 +19,8 @@ export class CustomPlanExerciseDto {
   @IsInt() @Min(1) @Max(10)
   sets: number;
 
-  @IsInt() @Min(1) @Max(100)
+  /** Reps, or seconds for time based / cardio moves (generated plans store these in seconds). */
+  @IsInt() @Min(1) @Max(7200)
   targetReps: number;
 
   @IsInt() @Min(0) @Max(600)

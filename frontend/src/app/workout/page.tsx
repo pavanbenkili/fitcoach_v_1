@@ -340,7 +340,8 @@ function WorkoutScreen() {
   }, [training]);
 
   async function saveRepField(ex: SessionExercise, s: SetEntry, field: 'targetReps' | 'actualReps', displayValue: number) {
-    if (!session || s.completed) return;
+    if (!session) return;
+    setRowError(null);
     const { factor } = unitFor(ex.exercise);
     const stored = Math.round(displayValue * factor);
     if (field === 'targetReps') patchDraft(s.id, { target: displayValue }, s);
@@ -487,10 +488,12 @@ function WorkoutScreen() {
       return e.sets
         .filter((s) => s.completed)
         .map((s) => ({
+          ex: e,
+          set: s,
           exercise: e.exercise.name,
           setNumber: s.setNumber,
-          target: Math.round((s.targetReps ?? s.repMax) / factor),
-          actual: Math.round((s.actualReps ?? 0) / factor),
+          target: draftOf(s).target ?? Math.round((s.targetReps ?? s.repMax) / factor),
+          actual: draftOf(s).reps ?? Math.round((s.actualReps ?? 0) / factor),
           unit,
           weight: e.exercise.weighted ? s.actualWeightKg : null,
           rest: s.restSeconds,
@@ -530,17 +533,45 @@ function WorkoutScreen() {
                   <td colSpan={7} className="px-3 py-6 text-center text-muted">No completed sets.</td>
                 </tr>
               ) : (
-                rows.map((r, i) => (
-                  <tr key={`${r.exercise}-${r.setNumber}-${i}`} className="border-b border-line/50 last:border-0">
-                    <td className="max-w-[10rem] truncate px-3 py-2.5 font-medium">{r.exercise}</td>
+                rows.map((r, i) => {
+                  const range = pickerRange(r.ex.exercise);
+                  return (
+                  <tr key={r.set.id ?? `${r.exercise}-${r.setNumber}-${i}`} className="border-b border-line/50 last:border-0">
+                    <td className="max-w-[10rem] truncate px-3 py-2.5 font-medium">
+                      {r.exercise}
+                      {rowError?.id === r.set.id && <span className="block text-xs font-normal text-danger" role="alert">{rowError.msg}</span>}
+                    </td>
                     <td className="num px-2 py-2.5 text-muted">{r.setNumber}</td>
-                    <td className="num px-2 py-2.5">{r.target} {r.unit}</td>
-                    <td className="num px-2 py-2.5 font-semibold">{r.actual} {r.unit}</td>
+                    <td className="px-2 py-1.5">
+                      <CircularRepPicker
+                        value={r.target}
+                        min={range.min}
+                        max={range.max}
+                        step={range.step}
+                        maxTicks={8}
+                        unit={range.unit}
+                        aria-label={`Target ${r.unit}, ${r.exercise} set ${r.setNumber}`}
+                        onChange={(n) => saveRepField(r.ex, r.set, 'targetReps', n)}
+                      />
+                    </td>
+                    <td className="px-2 py-1.5">
+                      <CircularRepPicker
+                        value={r.actual}
+                        min={range.min}
+                        max={range.max}
+                        step={range.step}
+                        maxTicks={8}
+                        unit={range.unit}
+                        aria-label={`Actual ${r.unit}, ${r.exercise} set ${r.setNumber}`}
+                        onChange={(n) => saveRepField(r.ex, r.set, 'actualReps', n)}
+                      />
+                    </td>
                     <td className="num px-2 py-2.5">{r.weight != null ? `${r.weight} kg` : '—'}</td>
                     <td className="num px-2 py-2.5">{r.rest != null ? clock(r.rest) : '—'}</td>
                     <td className="num px-3 py-2.5 text-muted">{r.at}</td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -868,7 +899,6 @@ function WorkoutScreen() {
                                   step={range.step}
                                   maxTicks={8}
                                   unit={range.unit}
-                                  disabled={locked}
                                   aria-label={`Target ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'targetReps', n)}
                                 />
@@ -896,7 +926,6 @@ function WorkoutScreen() {
                                   step={range.step}
                                   maxTicks={8}
                                   unit={range.unit}
-                                  disabled={locked}
                                   aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
                                 />
