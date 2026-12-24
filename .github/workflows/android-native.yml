@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 55
     env:
       EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://fitcoach-apiv1.duckdns.org' }}
@@ -51,6 +51,10 @@ jobs:
         run: npm run bundle:android
       - name: Generate native Android project
         run: EXPO_OFFLINE=1 npx expo prebuild --platform android --clean --no-install
+      - name: Set up Android command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
       - name: Install Android SDK components required by React Native
         shell: bash
         run: |
