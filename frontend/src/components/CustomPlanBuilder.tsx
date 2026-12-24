@@ -4,8 +4,10 @@ import { GripVertical, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { capitalize, WEEKDAYS_LONG } from '@/lib/format';
+import { clearDraft, draftKey, readDraft, writeDraft } from '@/lib/planDraft';
 import type { Exercise, Me, Plan } from '@/lib/types';
 import { validatePlanName } from '@/lib/validate';
 import { CircularRepPicker, closeAllNumberPickers } from './CircularRepPicker';
@@ -17,6 +19,8 @@ interface DraftEx {
   name: string;
   muscle: string;
   equipment: string[];
+  type: Exercise['type'];
+  metric: Exercise['metric'];
   sets: number;
   targetReps: number;
   restSeconds: number;
@@ -47,12 +51,19 @@ function draftFromPlan(plan: Plan | null | undefined): { name: string; days: Dra
         name: pe.exercise.name,
         muscle: pe.exercise.muscle,
         equipment: pe.exercise.equipment ?? [],
+        type: pe.exercise.type,
+        metric: pe.exercise.metric,
         sets: pe.sets,
         targetReps: pe.targetReps ?? pe.repMax,
         restSeconds: pe.restSeconds,
       })),
     })),
   };
+}
+
+/** Comparable form of a draft: the random React keys are left out. */
+function fingerprint(name: string, days: DraftDay[]) {
+  return JSON.stringify({ name, days }, (k, v) => (k === 'key' ? undefined : v));
 }
 
 function canDoExercise(ex: Exercise, owned: Set<string>) {
@@ -89,6 +100,10 @@ export function CustomPlanBuilder({
   const [dropDay, setDropDay] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
   const singleDay = focusWeekday != null;
+  const userId = useAuth().me?.user.id ?? null;
+  /** Set once the editor is filled; `base` is the saved plan it started from. */
+  const [draft, setDraft] = useState<{ key: string; base: string; name: string; days: DraftDay[] } | null>(null);
+  const [restored, setRestored] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -98,17 +113,20 @@ export function CustomPlanBuilder({
     if (!open) return;
     closeAllNumberPickers();
     const seed = draftFromPlan(existing);
-    setName(seed.name);
+    let seedDays = seed.days;
     if (focusWeekday != null) {
       const one = seed.days.find((d) => d.weekday === focusWeekday);
-      setDays(
-        one
-          ? [one]
-          : [{ weekday: focusWeekday, name: WEEKDAYS_LONG[focusWeekday], focus: 'Custom', exercises: [] }],
-      );
-    } else {
-      setDays(seed.days);
+      seedDays = one
+        ? [one]
+        : [{ weekday: focusWeekday, name: WEEKDAYS_LONG[focusWeekday], focus: 'Custom', exercises: [] }];
     }
+    const key = draftKey(userId ?? 'anon', focusWeekday);
+    const base = fingerprint(seed.name, seedDays);
+    const saved = readDraft<{ name: string; days: DraftDay[] }>(key, base);
+    setName(saved?.name ?? seed.name);
+    setDays(saved?.days ?? seedDays);
+    setRestored(!!saved);
+    setDraft({ key, base, name: seed.name, days: seedDays });
     setErr(null);
     setQ('');
     setAddFor(null);
@@ -120,7 +138,27 @@ export function CustomPlanBuilder({
       setCatalogue(exs);
       setOwnedKeys(new Set(me?.equipment ?? []));
     }).catch(() => setCatalogue([]));
-  }, [open, existing, focusWeekday]);
+  }, [open, existing, focusWeekday, userId]);
+
+  useEffect(() => {
+    if (!open) setDraft(null);
+  }, [open]);
+
+  // Keep every change in this browser; the server is only written to on Save.
+  useEffect(() => {
+    if (!open || !draft) return;
+    if (fingerprint(name, days) === draft.base) clearDraft(draft.key);
+    else writeDraft(draft.key, draft.base, { name, days });
+  }, [open, draft, name, days]);
+
+  function discardDraft() {
+    if (!draft) return;
+    clearDraft(draft.key);
+    setName(draft.name);
+    setDays(draft.days);
+    setRestored(false);
+    setErr(null);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -202,6 +240,8 @@ export function CustomPlanBuilder({
               name: ex.name,
               muscle: ex.muscle,
               equipment: ex.equipment ?? [],
+              type: ex.type,
+              metric: ex.metric,
               sets,
               targetReps,
               restSeconds,
@@ -291,6 +331,8 @@ export function CustomPlanBuilder({
               name: pe.exercise.name,
               muscle: pe.exercise.muscle,
               equipment: pe.exercise.equipment ?? [],
+              type: pe.exercise.type,
+              metric: pe.exercise.metric,
               sets: pe.sets,
               targetReps: pe.targetReps ?? pe.repMax,
               restSeconds: pe.restSeconds,
@@ -327,6 +369,8 @@ export function CustomPlanBuilder({
         })),
       };
       await api<Plan>('/plans/custom', { method: 'POST', body });
+      if (draft) clearDraft(draft.key);
+      setDraft(null);
       const fresh = await api<Plan | null>('/plans/active');
       if (!fresh) throw new Error('Plan saved but could not be loaded. Refresh the page.');
       onCreated(fresh);
@@ -366,6 +410,15 @@ export function CustomPlanBuilder({
         </div>
 
         <div className="mx-auto min-h-0 w-full max-w-lg flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:space-y-4 sm:px-5 sm:py-4">
+          {restored && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-soft/80 px-3 py-2 text-xs text-muted">
+              <span>Unsaved changes restored. Press Save plan to keep them.</span>
+              <button type="button" onClick={discardDraft} className="shrink-0 font-semibold text-primary">
+                Discard
+              </button>
+            </div>
+          )}
+
           <Field label="Plan name" htmlFor="plan-name" error={nameError}>
             <input
               id="plan-name"
@@ -550,17 +603,32 @@ export function CustomPlanBuilder({
                         />
                       </div>
                       <div className="flex flex-col items-center gap-0.5">
-                        <span className="text-[9px] font-medium uppercase tracking-wide text-muted sm:text-[10px]">Reps</span>
-                        <CircularRepPicker
-                          value={e.targetReps}
-                          min={1}
-                          max={50}
-                          step={1}
-                          maxTicks={8}
-                          unit="reps"
-                          aria-label={`${e.name} reps`}
-                          onChange={(n) => updateEx(d.weekday, idx, { targetReps: n })}
-                        />
+                        <span className="text-[9px] font-medium uppercase tracking-wide text-muted sm:text-[10px]">
+                          {e.type === 'steady_cardio' ? 'Minutes' : e.metric === 'time' ? 'Seconds' : 'Reps'}
+                        </span>
+                        {e.type === 'steady_cardio' ? (
+                          <CircularRepPicker
+                            value={Math.round(e.targetReps / 60)}
+                            min={1}
+                            max={120}
+                            step={1}
+                            maxTicks={8}
+                            unit="min"
+                            aria-label={`${e.name} minutes`}
+                            onChange={(n) => updateEx(d.weekday, idx, { targetReps: n * 60 })}
+                          />
+                        ) : (
+                          <CircularRepPicker
+                            value={e.targetReps}
+                            min={e.metric === 'time' ? 5 : 1}
+                            max={e.metric === 'time' ? 600 : 50}
+                            step={e.metric === 'time' ? 5 : 1}
+                            maxTicks={8}
+                            unit={e.metric === 'time' ? 'sec' : 'reps'}
+                            aria-label={`${e.name} ${e.metric === 'time' ? 'seconds' : 'reps'}`}
+                            onChange={(n) => updateEx(d.weekday, idx, { targetReps: n })}
+                          />
+                        )}
                       </div>
                     </div>
                   </li>
