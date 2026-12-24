@@ -6,21 +6,13 @@
   "build": {
     "preview": {
       "distribution": "internal",
-      "android": {
-        "buildType": "apk"
-      },
-      "env": {
-        "EXPO_PUBLIC_SITE_URL": "https://pavanbenkili.github.io/fitcoach_v_1/"
-      }
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://fitcoach-apiv1.duckdns.org" }
     },
     "production": {
       "autoIncrement": true,
-      "android": {
-        "buildType": "app-bundle"
-      },
-      "env": {
-        "EXPO_PUBLIC_SITE_URL": "https://pavanbenkili.github.io/fitcoach_v_1/"
-      }
+      "android": { "buildType": "app-bundle" },
+      "env": { "EXPO_PUBLIC_API_URL": "https://fitcoach-apiv1.duckdns.org" }
     }
   }
 }

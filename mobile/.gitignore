@@ -1,5 +1,10 @@
-node_modules
-.expo
-dist
-*.apk
-*.aab
+node_modules/
+.expo/
+android/
+ios/
+dist/
+.env
+.env.local
+*.jks
+*.keystore
+artifacts/

@@ -2,22 +2,26 @@
   "expo": {
     "name": "FitCoach",
     "slug": "fitcoach",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#EDF1F2"
+      "backgroundColor": "#0D1619"
     },
     "android": {
       "package": "com.pavanbenkili.fitcoach",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#2F6F7E"
-      }
+        "backgroundColor": "#196F50"
+      },
+      "versionCode": 2,
+      "permissions": [],
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"]
     },
+    "plugins": ["expo-secure-store"],
     "owner": "pavanbenkili"
   }
 }

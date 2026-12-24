@@ -1,0 +1,96 @@
+name: Build FitCoach Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, native-android]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-native.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-native.yml'
+
+permissions:
+  contents: read
+concurrency:
+  group: android-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://fitcoach-apiv1.duckdns.org' }}
+      EXPO_NO_TELEMETRY: '1'
+      CI: 'true'
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: mobile/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Expo dependency versions
+        run: EXPO_OFFLINE=1 npm run check
+      - name: Check native JS bundle
+        run: npm run bundle:android
+      - name: Generate native Android project
+        run: EXPO_OFFLINE=1 npx expo prebuild --platform android --clean --no-install
+      - name: Install Android SDK components required by React Native
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Expo defaults its Android versions to the React Native version catalog.
+          mapfile -t sdk_packages < <(python3 - <<'PY'
+          import tomllib
+          with open("node_modules/react-native/gradle/libs.versions.toml", "rb") as f:
+              v = tomllib.load(f)["versions"]
+          print("platforms;android-" + v["compileSdk"])
+          print("build-tools;" + v["buildTools"])
+          print("ndk;" + v["ndkVersion"])
+          PY
+          )
+          sdkmanager --install "${sdk_packages[@]}"
+      - name: Assemble standalone test APK
+        working-directory: mobile/android
+        run: |
+          chmod +x gradlew
+          # Release variant bundles JS, but Expo's generated project uses its debug
+          # signing config. This APK is intended for internal testing, not Google Play.
+          ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
+      - name: Verify signature and embedded bundle
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          unzip -l "$apk" > /tmp/fitcoach-apk-files.txt
+          grep 'assets/index.android.bundle' /tmp/fitcoach-apk-files.txt
+          sdk_version=$(python3 - <<'PY'
+          import tomllib
+          with open("node_modules/react-native/gradle/libs.versions.toml", "rb") as f:
+              print(tomllib.load(f)["versions"]["buildTools"])
+          PY
+          )
+          "${ANDROID_HOME}/build-tools/${sdk_version}/apksigner" verify --verbose "$apk"
+          mkdir -p artifacts
+          cp "$apk" artifacts/FitCoach-android.apk
+      - uses: actions/upload-artifact@v6
+        with:
+          name: FitCoach-Android-APK
+          path: mobile/artifacts/FitCoach-android.apk
+          if-no-files-found: error
+          retention-days: 14
