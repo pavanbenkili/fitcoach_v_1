@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { PowerSaveSwitch } from '@/components/PowerSave';
 import { ThemeToggle, persistThemePrefs } from '@/components/ThemeToggle';
 import { cn } from '@/lib/cn';
 import { haptic } from '@/lib/haptics';
@@ -64,6 +65,8 @@ export function AppearancePanel() {
         </div>
         <ThemeToggle />
       </div>
+
+      <PowerSaveSwitch />
 
       <div>
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Color theme</p>

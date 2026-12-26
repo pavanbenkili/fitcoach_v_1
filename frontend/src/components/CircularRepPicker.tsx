@@ -1,8 +1,32 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
+import { Minus, Plus } from 'lucide-react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@/lib/cn';
+import { haptic } from '@/lib/haptics';
+import { isPowerSave } from '@/lib/powerSave';
+
+export type PickerUnit = 'reps' | 'sets' | 'sec' | 'min' | 'kg';
+
+/** One-tap choices inside the dial. Any other value is picked on the outer bar. */
+const PRESETS: Record<PickerUnit, number[]> = {
+  sets: [1, 2, 3, 4],
+  reps: [5, 8, 10, 12, 15, 20, 25],
+  sec: [30, 60, 90, 120],
+  min: [10, 20, 30, 45],
+  kg: [5, 10, 15, 20, 30, 40, 50, 60],
+};
 
 interface Props {
   value: number | null;
@@ -10,16 +34,13 @@ interface Props {
   min?: number;
   max?: number;
   step?: number;
-  /** Cap how many values appear on the ring; extras use the + center input. */
-  maxTicks?: number;
-  /** Decimal places for display / custom entry (e.g. 1 for kg). */
+  /** Decimal places shown (e.g. 1 for kg). */
   decimals?: number;
   disabled?: boolean;
-  unit?: string;
+  unit?: PickerUnit;
   className?: string;
   'aria-label'?: string;
 }
-
 type CloseFn = () => void;
 const openClosers = new Set<CloseFn>();
 
@@ -38,59 +59,45 @@ function formatNum(n: number, decimals: number): string {
   return roundTo(n, decimals).toFixed(decimals).replace(/\.?0+$/, '') || '0';
 }
 
-function allSteps(min: number, max: number, step: number, decimals: number): number[] {
-  const out: number[] = [];
-  const s = step > 0 ? step : 1;
-  for (let n = min; n <= max + s * 1e-9; n += s) {
-    out.push(roundTo(n, decimals));
-  }
-  return out;
+/* Dial geometry, in the dial's own 300 x 300 space. */
+const SIZE = 300;
+const C = SIZE / 2;
+const R = 132; // drag bar
+const R_PRESET = 88;
+const START = 120; // degrees clockwise from 3 o'clock; the gap sits at the bottom
+const SWEEP = 300;
+
+function point(deg: number, r: number) {
+  const a = (deg * Math.PI) / 180;
+  return { x: C + r * Math.cos(a), y: C + r * Math.sin(a) };
 }
 
-function buildNumbers(
-  min: number,
-  max: number,
-  step: number,
-  value: number | null,
-  maxTicks: number | undefined,
-  decimals: number,
-): number[] {
-  const all = allSteps(min, max, step, decimals);
-  let picked: number[];
-  if (!maxTicks || all.length <= maxTicks) {
-    picked = all;
-  } else {
-    const ticks = Math.max(2, maxTicks);
-    const set = new Set<number>();
-    for (let i = 0; i < ticks; i++) {
-      const idx = Math.round((i / (ticks - 1)) * (all.length - 1));
-      set.add(all[idx]);
-    }
-    picked = [...set].sort((a, b) => a - b);
-  }
-  if (
-    value != null &&
-    Number.isFinite(value) &&
-    value >= min &&
-    value <= max &&
-    !picked.some((n) => Math.abs(n - value) < 1e-9)
-  ) {
-    picked.push(roundTo(value, decimals));
-    picked.sort((a, b) => a - b);
-  }
-  return picked;
+function arc(from: number, to: number) {
+  const a = point(from, R);
+  const b = point(to, R);
+  return `M ${a.x} ${a.y} A ${R} ${R} 0 ${to - from > 180 ? 1 : 0} 1 ${b.x} ${b.y}`;
 }
 
-interface DialPos {
-  left: number;
-  top: number;
-  size: number;
+const SlotContext = createContext<HTMLElement | null>(null);
+
+/** Wrap a row of pickers: the open dial appears inside it, under the row, and pushes content down. */
+export function PickerHost({ children, className }: { children: ReactNode; className?: string }) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  return (
+    <SlotContext.Provider value={slot}>
+      <div className={className}>
+        {children}
+        <div ref={setSlot} />
+      </div>
+    </SlotContext.Provider>
+  );
 }
+
+const pct = (n: number) => `${(n / SIZE) * 100}%`;
 
 /**
- * Click the input to open the dial (portal → always fully on-screen).
- * Tap a ring number → fills the input and closes.
- * Tap "+" → type any number in the middle of the circle.
+ * Tap the round chip and it opens into a circular bar in place (no popup).
+ * Tap a number to select it, or touch / drag the ring for any other value.
  */
 export function CircularRepPicker({
   value,
@@ -98,92 +105,104 @@ export function CircularRepPicker({
   min = 1,
   max = 20,
   step = 1,
-  maxTicks,
   decimals = 0,
   disabled = false,
   unit = 'reps',
   className,
   'aria-label': ariaLabel,
 }: Props) {
-  const listId = useId();
+  const dialId = useId();
+  const gradId = `dial-${dialId.replace(/:/g, '')}`;
   const rootRef = useRef<HTMLDivElement>(null);
   const dialRef = useRef<HTMLDivElement>(null);
-  const centerRef = useRef<HTMLInputElement>(null);
+  const sliderRef = useRef<SVGSVGElement>(null);
   const [open, setOpen] = useState(false);
-  const [centerEdit, setCenterEdit] = useState(false);
-  const [centerText, setCenterText] = useState('');
   const [display, setDisplay] = useState<number | null>(value);
-  const [pos, setPos] = useState<DialPos | null>(null);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const slot = useContext(SlotContext);
+  const [dragging, setDragging] = useState(false);
+  /** Latest picked value and last value sent to the parent, so each change is saved once. */
+  const picked = useRef<number | null>(value);
+  const saved = useRef<number | null>(value);
+  const lastRatio = useRef(0);
 
   useEffect(() => {
     setDisplay(value);
+    picked.current = value;
+    saved.current = value;
   }, [value]);
 
-  const tickCap = maxTicks != null ? Math.min(maxTicks, 8) : 6;
-  const numbers = buildNumbers(min, max, step, display, tickCap, decimals);
-  const count = numbers.length + 1;
-  const radius = count > 8 ? 78 : count > 6 ? 70 : 62;
-  const dialSize = radius * 2 + 52;
+  const presets = PRESETS[unit].filter((n) => n >= min && n <= max);
 
   function closeDial() {
     setOpen(false);
-    setCenterEdit(false);
-    setPos(null);
+    setDragging(false);
   }
 
-  function applyValue(n: number) {
+  function pick(n: number) {
     const next = roundTo(Math.min(max, Math.max(min, n)), decimals);
+    if (next !== picked.current) haptic(8);
+    picked.current = next;
     setDisplay(next);
-    onChange(next);
+  }
+
+  function commit() {
+    const n = picked.current;
+    if (n == null || n === saved.current) return;
+    saved.current = n;
+    onChange(n);
+  }
+
+  function finish() {
+    commit();
     closeDial();
   }
 
-  function placeDial() {
-    const el = rootRef.current;
-    if (!el || typeof window === 'undefined') return;
-    const rect = el.getBoundingClientRect();
-    const margin = 10;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-
-    // Prefer above the chip; flip below if there is not enough room.
-    const spaceAbove = rect.top - margin;
-    const spaceBelow = vh - rect.bottom - margin;
-    let top: number;
-    if (spaceAbove >= dialSize || spaceAbove >= spaceBelow) {
-      top = rect.top - dialSize - 8;
-    } else {
-      top = rect.bottom + 8;
-    }
-
-    // Center on the chip, then clamp so the full circle stays in the viewport.
-    let left = rect.left + rect.width / 2 - dialSize / 2;
-    left = Math.min(Math.max(margin, left), vw - dialSize - margin);
-    top = Math.min(Math.max(margin, top), vh - dialSize - margin);
-
-    setPos({ left, top, size: dialSize });
+  function cancel() {
+    picked.current = saved.current;
+    setDisplay(saved.current);
+    closeDial();
   }
 
-  function openDial() {
+  /** One step up or down, landing on a multiple of the step. */
+  function nudge(dir: 1 | -1) {
+    const from = picked.current ?? min;
+    const k = (from - min) / step;
+    const nextK = dir > 0 ? Math.floor(k + 1e-9) + 1 : Math.ceil(k - 1e-9) - 1;
+    pick(min + nextK * step);
+  }
+
+  function pickFromPointer(e: ReactPointerEvent, first: boolean) {
+    const box = sliderRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const deg =
+      (Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2) * 180) / Math.PI;
+    let rel = (deg - START + 720) % 360;
+    if (rel > SWEEP) rel = rel > (SWEEP + 360) / 2 ? 0 : SWEEP;
+    let ratio = rel / SWEEP;
+    // While dragging, don't jump across the gap from one end to the other.
+    if (!first && Math.abs(ratio - lastRatio.current) > 0.6) ratio = lastRatio.current > 0.5 ? 1 : 0;
+    lastRatio.current = ratio;
+    pick(ratio >= 1 ? max : min + Math.round((ratio * (max - min)) / step) * step);
+  }
+
+  function onSliderKey(e: ReactKeyboardEvent) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowRight') nudge(1);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') nudge(-1);
+    else if (e.key === 'Home') pick(min);
+    else if (e.key === 'End') pick(max);
+    else if (e.key === 'Enter') finish();
+    else return;
+    e.preventDefault();
+  }
+
+  function toggleDial() {
     if (disabled) return;
+    if (open) {
+      finish();
+      return;
+    }
     closeAllNumberPickers();
     setOpen(true);
-    setCenterEdit(false);
-    // Place on next frame after open so layout is ready.
-    requestAnimationFrame(() => placeDial());
-  }
-
-  function toggleDial(e: MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (disabled) return;
-    if (open) closeDial();
-    else openDial();
   }
 
   useEffect(() => {
@@ -193,215 +212,223 @@ export function CircularRepPicker({
     };
   }, []);
 
-  useLayoutEffect(() => {
-    if (!open) return;
-    placeDial();
-    const onResize = () => placeDial();
-    window.addEventListener('resize', onResize);
-    window.addEventListener('scroll', onResize, true);
-    return () => {
-      window.removeEventListener('resize', onResize);
-      window.removeEventListener('scroll', onResize, true);
-    };
-  }, [open, dialSize]);
-
   useEffect(() => {
     if (!open) return;
+    dialRef.current?.scrollIntoView({ block: 'nearest', behavior: isPowerSave() ? 'auto' : 'smooth' });
+  }, [open]);
+
+  // Re-subscribes every render so finish() and cancel() are never stale.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (t: Node) => !rootRef.current?.contains(t) && !dialRef.current?.contains(t);
     const onPointerDown = (e: PointerEvent) => {
-      const t = e.target as Node;
-      if (rootRef.current?.contains(t)) return;
-      if (dialRef.current?.contains(t)) return;
-      closeDial();
+      if (outside(e.target as Node)) commit();
+    };
+    const onClick = (e: MouseEvent) => {
+      if (outside(e.target as Node)) finish();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeDial();
+      if (e.key === 'Escape') cancel();
     };
     document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('click', onClick, true);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('click', onClick, true);
       document.removeEventListener('keydown', onKey);
     };
-  }, [open]);
+  });
 
-  useEffect(() => {
-    if (!centerEdit) return;
-    const id = window.setTimeout(() => {
-      centerRef.current?.focus();
-      centerRef.current?.select();
-    }, 30);
-    return () => window.clearTimeout(id);
-  }, [centerEdit]);
+  const ratio = display == null || max <= min ? 0 : Math.min(1, Math.max(0, (display - min) / (max - min)));
+  const knob = point(START + SWEEP * ratio, R);
+  const text = display != null ? formatNum(display, decimals) : '\u2014';
 
-  function openCenterInput(e: MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setCenterText(display != null ? formatNum(display, decimals) : '');
-    setCenterEdit(true);
-  }
-
-  function commitCenter() {
-    const raw = centerText.trim().replace(',', '.');
-    if (raw === '') {
-      closeDial();
-      return;
-    }
-    const n = Number(raw);
-    if (!Number.isFinite(n)) return;
-    applyValue(n);
-  }
-
-  const dial =
-    mounted &&
-    open &&
-    pos &&
-    createPortal(
-      <div
-        ref={dialRef}
-        id={listId}
-        role="dialog"
-        aria-label={`Pick ${unit}`}
-        className="fixed z-[300]"
-        style={{ left: pos.left, top: pos.top, width: pos.size, height: pos.size }}
-      >
-        <div
-          className="relative h-full w-full rounded-full bg-bg shadow-2xl ring-2 ring-line"
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div className="absolute inset-0 grid place-items-center">
-            {centerEdit ? (
-              <form
-                className="flex w-[5rem] flex-col items-center gap-0.5"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  commitCenter();
-                }}
-              >
-                <input
-                  ref={centerRef}
-                  type="text"
-                  inputMode={decimals > 0 ? 'decimal' : 'numeric'}
-                  aria-label={`Enter ${unit}`}
-                  value={centerText}
-                  onChange={(e) => {
-                    const next = e.target.value;
-                    setCenterText(next);
-                    const n = Number(next.trim().replace(',', '.'));
-                    if (next.trim() !== '' && Number.isFinite(n)) {
-                      setDisplay(roundTo(Math.min(max, Math.max(min, n)), decimals));
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      setDisplay(value);
-                      closeDial();
-                    }
-                  }}
-                  className="num w-full rounded-lg bg-surface px-1 py-1.5 text-center text-sm font-semibold text-ink ring-2 ring-primary outline-none"
+  const dial = open && (
+    <div
+      ref={dialRef}
+      id={dialId}
+      role="group"
+      aria-label={`Pick ${unit}`}
+      className="flex w-full scroll-mb-28 scroll-mt-20 flex-col items-center py-3"
+    >
+      <p className="mb-2 max-w-full truncate px-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+        {ariaLabel ?? `Select ${unit}`}
+      </p>
+      <div className="surface-3d relative aspect-square w-full max-w-[300px] select-none !rounded-full">
+          <svg
+            ref={sliderRef}
+            viewBox={`0 0 ${SIZE} ${SIZE}`}
+            className="pointer-events-none absolute inset-0 h-full w-full outline-none [&:focus-visible_.knob]:stroke-[rgb(var(--ink))]"
+            role="slider"
+            tabIndex={0}
+            aria-label={`${unit} bar`}
+            aria-valuemin={min}
+            aria-valuemax={max}
+            aria-valuenow={display ?? min}
+            aria-valuetext={`${text} ${unit}`}
+            onKeyDown={onSliderKey}
+          >
+            <defs>
+              <linearGradient id={gradId} x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0" stopColor="rgb(var(--primary))" />
+                <stop offset="1" stopColor="rgb(var(--accent))" />
+              </linearGradient>
+            </defs>
+            <path d={arc(START, START + SWEEP)} fill="none" stroke="rgb(var(--soft))" strokeWidth="18" strokeLinecap="round" />
+            {Array.from({ length: 31 }, (_, i) => {
+              const deg = START + (SWEEP * i) / 30;
+              const from = point(deg, 118);
+              const to = point(deg, i % 5 === 0 ? 110 : 114);
+              return (
+                <line
+                  key={i}
+                  x1={from.x}
+                  y1={from.y}
+                  x2={to.x}
+                  y2={to.y}
+                  stroke={i / 30 <= ratio && ratio > 0 ? 'rgb(var(--primary))' : 'rgb(var(--line))'}
+                  strokeWidth="2"
+                  strokeLinecap="round"
                 />
-                <button type="submit" className="text-[10px] font-semibold uppercase tracking-wide text-primary">
-                  Done
-                </button>
-              </form>
-            ) : (
-              <div className="pointer-events-none grid h-14 w-14 place-items-center rounded-full btn-3d-primary text-on-primary">
-                <span className="num text-lg font-bold leading-none tabular-nums">
-                  {display != null ? formatNum(display, decimals) : '—'}
-                </span>
-                <span className="text-[9px] font-semibold uppercase tracking-wide opacity-90">{unit}</span>
-              </div>
+              );
+            })}
+            {ratio > 0 && (
+              <path
+                d={arc(START, START + SWEEP * ratio)}
+                fill="none"
+                stroke={`url(#${gradId})`}
+                strokeWidth="18"
+                strokeLinecap="round"
+              />
             )}
-          </div>
+            <circle
+              className="knob"
+              cx={knob.x}
+              cy={knob.y}
+              r={dragging ? 16 : 13}
+              fill="rgb(var(--surface))"
+              stroke="rgb(var(--primary))"
+              strokeWidth="5"
+            />
+            {/* Wide invisible band so a fingertip hits the bar easily. */}
+            <path
+              d={arc(START, START + SWEEP)}
+              fill="none"
+              stroke="transparent"
+              strokeWidth="36"
+              strokeLinecap="round"
+              className="cursor-pointer touch-none"
+              style={{ pointerEvents: 'stroke' }}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                setDragging(true);
+                pickFromPointer(e, true);
+              }}
+              onPointerMove={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) pickFromPointer(e, false);
+              }}
+              onPointerUp={() => {
+                setDragging(false);
+                commit();
+              }}
+              onPointerCancel={() => setDragging(false)}
+            />
+          </svg>
 
-          {numbers.map((n, i) => {
-            const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
-            const x = Math.cos(angle) * radius;
-            const y = Math.sin(angle) * radius;
-            const selected = display != null && Math.abs(display - n) < 1e-9;
-            const label = formatNum(n, decimals);
+          {presets.map((n, i) => {
+            const p = point(-90 + (i * 360) / presets.length, R_PRESET);
+            const selected = display === n;
             return (
               <button
                 key={n}
                 type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  applyValue(n);
+                onClick={() => {
+                  pick(n);
+                  finish();
                 }}
-                aria-label={`${label} ${unit}`}
+                aria-label={`${n} ${unit}`}
                 aria-pressed={selected}
                 className={cn(
-                  'num absolute grid h-9 min-w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full px-1',
-                  'text-[13px] font-bold tabular-nums leading-none ring-1',
-                  'transition-[background-color,color,transform] duration-100 ease-out',
-                  'hover:scale-110 hover:bg-primary hover:text-on-primary hover:ring-primary',
+                  'num absolute grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full',
+                  'text-sm font-bold tabular-nums ring-1 transition-transform duration-100 active:scale-90',
                   selected ? 'btn-3d-primary text-on-primary ring-primary' : 'btn-3d-secondary text-ink ring-line',
                 )}
-                style={{
-                  left: `calc(50% + ${x}px)`,
-                  top: `calc(50% + ${y}px)`,
-                }}
+                style={{ left: pct(p.x), top: pct(p.y) }}
               >
-                {label}
+                {n}
               </button>
             );
           })}
 
-          {(() => {
-            const i = numbers.length;
-            const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
-            const x = Math.cos(angle) * radius;
-            const y = Math.sin(angle) * radius;
+          <button
+            type="button"
+            onClick={finish}
+            aria-label={`Done, ${text} ${unit}`}
+            className="absolute left-1/2 top-1/2 flex h-24 w-24 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full bg-surface ring-1 ring-line transition-transform active:scale-95"
+          >
+            <span className="num font-display text-3xl font-bold leading-none tabular-nums text-ink">{text}</span>
+            <span className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted">{unit}</span>
+            <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-primary">Done</span>
+          </button>
+
+          {([-1, 1] as const).map((dir) => {
+            const Icon = dir < 0 ? Minus : Plus;
             return (
               <button
+                key={dir}
                 type="button"
-                tabIndex={-1}
-                onClick={openCenterInput}
-                aria-label={`Enter custom ${unit}`}
-                className={cn(
-                  'absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full',
-                  'text-base font-bold ring-1',
-                  'transition-[background-color,color,transform] duration-100 ease-out',
-                  'hover:scale-110 hover:bg-primary hover:text-on-primary hover:ring-primary',
-                  centerEdit ? 'btn-3d-primary text-on-primary ring-primary' : 'btn-3d-secondary text-ink ring-line',
-                )}
-                style={{
-                  left: `calc(50% + ${x}px)`,
-                  top: `calc(50% + ${y}px)`,
-                }}
+                onClick={() => nudge(dir)}
+                aria-label={dir < 0 ? `Decrease ${unit}` : `Increase ${unit}`}
+                className="btn-3d-secondary absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-ink ring-1 ring-line active:scale-90"
+                style={{ left: pct(C + dir * 24), top: pct(278) }}
               >
-                +
+                <Icon className="h-4 w-4" aria-hidden />
               </button>
             );
-          })()}
-        </div>
-      </div>,
-      document.body,
-    );
+          })}
+      </div>
+    </div>
+  );
 
   return (
     <div ref={rootRef} className={cn('relative', disabled && 'pointer-events-none', className)}>
       <button
         type="button"
         aria-haspopup="dialog"
-        aria-controls={listId}
+        aria-controls={dialId}
         aria-expanded={open}
-        aria-label={ariaLabel ?? `Select ${unit}`}
+        aria-label={`${ariaLabel ?? `Select ${unit}`}: ${text} ${unit}`}
         disabled={disabled}
         onClick={toggleDial}
         className={cn(
-          'num grid h-10 w-14 place-items-center rounded-xl btn-3d-secondary text-[15px] font-semibold ring-1 ring-line/70',
-          'transition duration-200 ease-out sm:h-11 sm:w-16',
-          open && 'scale-105 ring-primary',
-          'focus-visible:ring-primary',
-          disabled && 'bg-transparent ring-0',
+          'relative mx-auto flex h-14 w-14 flex-col items-center justify-center rounded-full btn-3d-secondary text-ink',
+          'transition duration-200 ease-out focus-visible:ring-2 focus-visible:ring-primary active:scale-95',
+          open && 'ring-2 ring-primary',
+          disabled && 'bg-transparent ring-1 ring-line/40',
         )}
       >
-        {display != null ? formatNum(display, decimals) : '—'}
+        <svg viewBox="0 0 56 56" className="pointer-events-none absolute inset-0 h-full w-full -rotate-90" aria-hidden>
+          <circle cx="28" cy="28" r="25" fill="none" stroke="rgb(var(--line) / 0.5)" strokeWidth="4" />
+          {ratio > 0 && (
+            <circle
+              cx="28"
+              cy="28"
+              r="25"
+              fill="none"
+              stroke="rgb(var(--primary))"
+              strokeWidth="4"
+              strokeLinecap="round"
+              pathLength={100}
+              strokeDasharray={`${ratio * 100} 100`}
+              opacity={disabled ? 0.35 : 1}
+            />
+          )}
+        </svg>
+        <span className="num text-base font-bold leading-none tabular-nums">{text}</span>
+        <span className="mt-0.5 text-[9px] font-semibold uppercase leading-none tracking-wide opacity-60">{unit}</span>
       </button>
-      {dial}
+      {dial && (slot ? createPortal(dial, slot) : dial)}
     </div>
   );
 }

@@ -1,11 +1,11 @@
 'use client';
 
-import { ArrowLeft, Check, ChevronDown, Flag, ListChecks, Play, Plus, SkipForward } from 'lucide-react';
+import { ArrowLeft, BatteryLow, Check, ChevronDown, Flag, ListChecks, Pause, Play, Plus, SkipForward } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { CircularRepPicker } from '@/components/CircularRepPicker';
+import { CircularRepPicker, PickerHost, type PickerUnit } from '@/components/CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from '@/components/ExerciseHowToSheet';
 import { PHASE_RGB, PhaseRing, type Phase } from '@/components/PhaseRing';
 import { Button, Notice, ProgressBar, Sheet, Spinner, Stat, Surface } from '@/components/ui';
@@ -14,6 +14,7 @@ import { cn } from '@/lib/cn';
 import { clock, formatKg, unitFor } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
 import { useFetch } from '@/lib/hooks';
+import { setPowerSave, usePowerSave } from '@/lib/powerSave';
 import type { Exercise, SessionExercise, SetEntry, Session } from '@/lib/types';
 
 interface Draft {
@@ -22,10 +23,19 @@ interface Draft {
   reps: number | null;
 }
 
-/** Work or rest phase driven by exercise timing (auto mode). */
-type Guide =
-  | { kind: 'work'; setId: string; startedAt: number; durationSec: number }
-  | { kind: 'rest'; setId: string; startedAt: number; durationSec: number };
+/** Work or rest countdown. `pausedAt` freezes it; `pausedMs` is the time already spent paused. */
+type Guide = {
+  kind: 'work' | 'rest';
+  setId: string;
+  startedAt: number;
+  durationSec: number;
+  pausedAt?: number;
+  pausedMs?: number;
+};
+
+/** Seconds the countdown has actually run, not counting pauses. */
+const guideElapsed = (guide: Guide, now: number) =>
+  ((guide.pausedAt ?? now) - guide.startedAt - (guide.pausedMs ?? 0)) / 1000;
 
 const num = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(',', '.')));
 
@@ -59,43 +69,45 @@ function flatQueue(session: Session): { ex: SessionExercise; set: SetEntry }[] {
 /* ------------------------------------------------------------ timers */
 
 function ElapsedClock({ since, className }: { since: string; className?: string }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = () => setNow(Date.now());
-    tick();
-    const id = window.setInterval(tick, 250);
-    return () => window.clearInterval(id);
-  }, [since]);
   const startMs = new Date(since).getTime();
-  const elapsed = Number.isFinite(startMs) ? (now - startMs) / 1000 : 0;
+  const now = useNow(true, 1000, startMs);
+  const elapsed = Number.isFinite(startMs) ? Math.max(0, (now - startMs) / 1000) : 0;
   return <span className={cn('num tabular-nums', className)}>{clock(elapsed)}</span>;
 }
 
-function useNow(active: boolean, ms = 100) {
+/** Ticks every `ms`, lined up with `anchor` so a slow tick still changes exactly on the second. */
+function useNow(active: boolean, ms: number, anchor = 0) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
-    const id = window.setInterval(() => setNow(Date.now()), ms);
-    return () => window.clearInterval(id);
-  }, [active, ms]);
+    let id = 0;
+    const tick = () => {
+      const t = Date.now();
+      setNow(t);
+      const since = Number.isFinite(anchor) ? (((t - anchor) % ms) + ms) % ms : 0;
+      id = window.setTimeout(tick, ms - since + 5);
+    };
+    tick();
+    return () => window.clearTimeout(id);
+  }, [active, ms, anchor]);
   return now;
 }
 
 function guideProgress(guide: Guide | null, now: number): number {
   if (!guide) return 0;
-  const elapsed = (now - guide.startedAt) / 1000;
+  const elapsed = guideElapsed(guide, now);
   return Math.min(100, Math.max(0, (elapsed / Math.max(1, guide.durationSec)) * 100));
 }
 
 function guideLeft(guide: Guide | null, now: number): number {
   if (!guide) return 0;
-  return Math.max(0, Math.ceil(guide.durationSec - (now - guide.startedAt) / 1000));
+  return Math.min(guide.durationSec, Math.max(0, Math.ceil(guide.durationSec - guideElapsed(guide, now))));
 }
 
-function pickerRange(ex: SessionExercise['exercise']): { min: number; max: number; step: number; unit: string } {
+function pickerRange(ex: SessionExercise['exercise']): { min: number; max: number; step: number; unit: PickerUnit } {
   if (ex.type === 'steady_cardio') return { min: 5, max: 45, step: 5, unit: 'min' };
-  if (ex.metric === 'time') return { min: 15, max: 90, step: 5, unit: 'sec' };
-  return { min: 1, max: 20, step: 1, unit: 'reps' };
+  if (ex.metric === 'time') return { min: 5, max: 300, step: 5, unit: 'sec' };
+  return { min: 1, max: 50, step: 1, unit: 'reps' };
 }
 
 function elapsedLabel(startedAt: string, at: string | null): string {
@@ -136,7 +148,10 @@ function WorkoutScreen() {
   guideRef.current = guide;
 
   const isAuto = session?.mode === 'auto';
-  const now = useNow(!!guide || !!session, 100);
+  const powerSave = usePowerSave();
+  // Power saving redraws once a second instead of ten times; nothing ticks between phases.
+  const paused = !!guide?.pausedAt;
+  const now = useNow(!!guide && !paused, powerSave ? 1000 : 100, guide ? guide.startedAt + (guide.pausedMs ?? 0) : 0);
 
   // Seed drafts once from the server data.
   useEffect(() => {
@@ -316,8 +331,10 @@ function WorkoutScreen() {
 
   // Keep the screen awake while training (Screen Wake Lock API).
   const training = !!session && session.status === 'in_progress';
+  // Power saving lets the screen sleep between phases, and keeps it on only while a timer runs.
+  const keepAwake = training && (!powerSave || (!!guide && !paused));
   useEffect(() => {
-    if (!training || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
+    if (!keepAwake || typeof navigator === 'undefined' || !('wakeLock' in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let alive = true;
     const request = async () => {
@@ -337,7 +354,7 @@ function WorkoutScreen() {
       document.removeEventListener('visibilitychange', onVisible);
       void lock?.release().catch(() => {});
     };
-  }, [training]);
+  }, [keepAwake]);
 
   async function saveRepField(ex: SessionExercise, s: SetEntry, field: 'targetReps' | 'actualReps', displayValue: number) {
     if (!session) return;
@@ -514,7 +531,8 @@ function WorkoutScreen() {
           <Stat label="Lifted" value={session.totals.volume ? formatKg(session.totals.volume) : '0 kg'} />
         </div>
 
-        <Surface className="mt-5 overflow-x-auto p-0">
+        <PickerHost className="mt-5">
+        <Surface className="overflow-x-auto p-0">
           <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-line/70 text-[11px] font-semibold uppercase tracking-wide text-muted">
@@ -548,7 +566,6 @@ function WorkoutScreen() {
                         min={range.min}
                         max={range.max}
                         step={range.step}
-                        maxTicks={8}
                         unit={range.unit}
                         aria-label={`Target ${r.unit}, ${r.exercise} set ${r.setNumber}`}
                         onChange={(n) => saveRepField(r.ex, r.set, 'targetReps', n)}
@@ -560,7 +577,6 @@ function WorkoutScreen() {
                         min={range.min}
                         max={range.max}
                         step={range.step}
-                        maxTicks={8}
                         unit={range.unit}
                         aria-label={`Actual ${r.unit}, ${r.exercise} set ${r.setNumber}`}
                         onChange={(n) => saveRepField(r.ex, r.set, 'actualReps', n)}
@@ -577,6 +593,7 @@ function WorkoutScreen() {
           </table>
           {session.notes && <p className="border-t border-line/60 px-3 py-3 text-muted">{session.notes}</p>}
         </Surface>
+        </PickerHost>
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Link href="/dashboard" className="btn-3d-primary pressable inline-flex h-12 items-center rounded-full px-6 font-semibold text-on-primary">Back to home</Link>
@@ -594,17 +611,28 @@ function WorkoutScreen() {
   const upNext = guide ? null : findNextIncomplete(session);
   const current = activePair ?? upNext;
   const phase: Phase = guide ? guide.kind : upNext ? 'idle' : 'done';
-  const urgent = !!guide && left > 0 && left <= 3;
+  const urgent = !!guide && !paused && left > 0 && left <= 3;
   const timeUp = guide?.kind === 'work' && left === 0;
   const nextAfterRest = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId) : null;
   const tint = PHASE_RGB[phase].a;
 
   const PHASE_LABEL: Record<Phase, string> = {
-    work: timeUp ? 'Time’s up' : 'Working',
-    rest: 'Resting',
+    work: paused ? 'Paused' : timeUp ? 'Time’s up' : 'Working',
+    rest: paused ? 'Paused' : 'Resting',
     idle: setsDone ? 'Ready' : 'Get ready',
     done: 'All sets done',
   };
+
+  // Pauses only the set or rest countdown; the workout's total time keeps running.
+  const togglePause = () => {
+    haptic(10);
+    setGuide((g) => {
+      if (!g) return g;
+      if (!g.pausedAt) return { ...g, pausedAt: Date.now() };
+      return { ...g, pausedAt: undefined, pausedMs: (g.pausedMs ?? 0) + Date.now() - g.pausedAt };
+    });
+  };
+  const PauseIcon = paused ? Play : Pause;
 
   const skipRest = () => {
     if (!guide) return;
@@ -633,7 +661,7 @@ function WorkoutScreen() {
   return (
     <div className="relative min-h-dvh overflow-x-hidden bg-black text-zinc-300">
       {/* Phase lighting: the whole screen glows green while working, blue while resting. */}
-      {(['work', 'rest', 'idle', 'done'] as Phase[]).map((p) => (
+      {!powerSave && (['work', 'rest', 'idle', 'done'] as Phase[]).map((p) => (
         <div
           key={p}
           aria-hidden
@@ -659,6 +687,19 @@ function WorkoutScreen() {
             <ElapsedClock since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · Auto' : ''}
           </p>
         </div>
+        <button
+          type="button"
+          onClick={() => setPowerSave(!powerSave)}
+          aria-pressed={powerSave}
+          aria-label="Power saving mode"
+          title="Power saving mode"
+          className={cn(
+            'pressable grid h-10 w-10 shrink-0 place-items-center rounded-full ring-1',
+            powerSave ? 'bg-amber-400 text-black ring-amber-300' : 'bg-white/[0.06] text-zinc-300 ring-white/10',
+          )}
+        >
+          <BatteryLow className="h-4 w-4" aria-hidden />
+        </button>
         <button
           type="button"
           onClick={() => setLogOpen((v) => !v)}
@@ -798,6 +839,22 @@ function WorkoutScreen() {
               {action.label}
             </button>
 
+            {guide && (
+              <button
+                type="button"
+                onClick={togglePause}
+                className="pressable mt-3 inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-full bg-white/[0.08] text-base font-semibold text-white ring-1 ring-white/15"
+              >
+                <PauseIcon className="h-5 w-5" aria-hidden />
+                {paused ? 'Resume timer' : 'Pause timer'}
+              </button>
+            )}
+            {guide && paused && (
+              <p className="num mt-2 text-xs text-zinc-500">
+                Workout time <ElapsedClock since={session.startedAt} />
+              </p>
+            )}
+
             {current && phase !== 'rest' && (
               <HowToButton
                 className="mt-4 border-0 bg-white/[0.05] text-zinc-400 ring-white/10 hover:bg-white/10"
@@ -864,9 +921,9 @@ function WorkoutScreen() {
                     <div className="mt-2 space-y-1.5">
                       <div className="flex items-center gap-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-600 sm:gap-2">
                         <span className="w-5" />
-                        <span className="w-14 text-center sm:w-16">Tgt</span>
-                        {ex.exercise.weighted && <span className="w-14 text-center sm:w-16">Kg</span>}
-                        <span className="w-14 text-center sm:w-16">Act</span>
+                        <span className="w-14 text-center">Tgt</span>
+                        {ex.exercise.weighted && <span className="w-14 text-center">Kg</span>}
+                        <span className="w-14 text-center">Act</span>
                         <span className="w-9" />
                       </div>
                       {ex.sets.map((s) => {
@@ -875,7 +932,7 @@ function WorkoutScreen() {
                         const isActive = guide?.setId === s.id;
                         const rowFill = locked ? 100 : isActive ? fill : 0;
                         return (
-                          <div key={s.id}>
+                          <PickerHost key={s.id}>
                             <div
                               className={cn(
                                 'relative overflow-hidden rounded-2xl ring-1 transition-[box-shadow,ring-color] duration-300',
@@ -897,7 +954,6 @@ function WorkoutScreen() {
                                   min={range.min}
                                   max={range.max}
                                   step={range.step}
-                                  maxTicks={8}
                                   unit={range.unit}
                                   aria-label={`Target ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'targetReps', n)}
@@ -911,7 +967,6 @@ function WorkoutScreen() {
                                     min={0}
                                     max={300}
                                     step={2.5}
-                                    maxTicks={8}
                                     decimals={1}
                                     unit="kg"
                                     disabled={locked}
@@ -924,7 +979,6 @@ function WorkoutScreen() {
                                   min={range.min}
                                   max={range.max}
                                   step={range.step}
-                                  maxTicks={8}
                                   unit={range.unit}
                                   aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
@@ -949,7 +1003,7 @@ function WorkoutScreen() {
                               <p className="num px-2 pt-0.5 text-[11px] text-zinc-600">Rested {clock(s.restSeconds)}</p>
                             )}
                             {rowError?.id === s.id && <p className="px-2 pt-0.5 text-xs text-danger" role="alert">{rowError.msg}</p>}
-                          </div>
+                          </PickerHost>
                         );
                       })}
                     </div>
@@ -974,6 +1028,11 @@ function WorkoutScreen() {
               <p className="num mb-1.5 text-sm text-zinc-500">{setsDone} of {setsTotal} sets</p>
               <ProgressBar className="bg-zinc-900 shadow-none [&>div]:bg-emerald-400" value={overall} />
             </div>
+            {guide && (
+              <Button variant="secondary" onClick={togglePause} icon={<PauseIcon className="h-4 w-4" aria-hidden />}>
+                {paused ? 'Resume' : 'Pause'}
+              </Button>
+            )}
             <Button onClick={openFinish} disabled={setsDone === 0}>Finish</Button>
           </div>
         </div>

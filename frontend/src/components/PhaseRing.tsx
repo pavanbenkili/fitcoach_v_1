@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from 'motion/react';
 import { useId, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { usePowerSave } from '@/lib/powerSave';
 
 export type Phase = 'work' | 'rest' | 'idle' | 'done';
 
@@ -43,6 +44,7 @@ export function PhaseRing({
   className?: string;
 }) {
   const reduce = useReducedMotion();
+  const saving = usePowerSave();
   const uid = useId().replace(/:/g, '');
   const grad = `pr-grad-${uid}`;
   const glow = `pr-glow-${uid}`;
@@ -61,6 +63,31 @@ export function PhaseRing({
       : phase === 'rest'
         ? { scale: [1, 1.025, 1], transition: { duration: 4, repeat: Infinity, ease: 'easeInOut' as const } }
         : { scale: [1, 1.012, 1], transition: { duration: 1.2, repeat: Infinity, ease: 'easeInOut' as const } };
+
+  // Power saving: two flat circles, redrawn once a second. No glow, ticks or motion.
+  if (saving) {
+    return (
+      <div className={cn('relative aspect-square', small ? 'w-16' : 'w-[min(78vw,20rem)]', className)}>
+        <svg viewBox={`0 0 ${VB} ${VB}`} className="h-full w-full" aria-hidden>
+          <circle cx={C} cy={C} r={R} fill="none" stroke="rgb(39 39 42)" strokeWidth={stroke} />
+          {pct > 0 && (
+            <circle
+              cx={C}
+              cy={C}
+              r={R}
+              fill="none"
+              stroke={`rgb(${a})`}
+              strokeWidth={stroke}
+              strokeDasharray={circ}
+              strokeDashoffset={circ * (1 - pct)}
+              transform={`rotate(-90 ${C} ${C})`}
+            />
+          )}
+        </svg>
+        {children && <div className="absolute inset-0 grid place-items-center text-center">{children}</div>}
+      </div>
+    );
+  }
 
   return (
     <div className={cn('relative aspect-square', small ? 'w-16' : 'w-[min(78vw,20rem)]', className)}>

@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn';
 import { capitalize } from '@/lib/format';
 import type { Exercise } from '@/lib/types';
 import { validateExerciseName } from '@/lib/validate';
-import { CircularRepPicker } from './CircularRepPicker';
+import { CircularRepPicker, PickerHost } from './CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from './ExerciseHowToSheet';
 import { ContentFade } from './PageFade';
 import { ExercisesSkeleton } from './Skeleton';
@@ -102,12 +102,14 @@ function RxEditors({
   const isCardio = ex.type === 'steady_cardio';
 
   return (
+    <PickerHost>
     <div className="mt-2 flex flex-wrap items-end gap-2">
       {!isCardio && (
         <label className="block">
           <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted">Sets</span>
           <CircularRepPicker
             aria-label={`${ex.name} sets`}
+            unit="sets"
             value={sets}
             onChange={setSets}
             min={1}
@@ -123,6 +125,7 @@ function RxEditors({
         </span>
         <CircularRepPicker
           aria-label={`${ex.name} ${isCardio ? 'minutes' : isTime ? 'seconds' : 'reps'}`}
+          unit={isCardio ? 'min' : isTime ? 'sec' : 'reps'}
           value={reps}
           onChange={setReps}
           min={1}
@@ -136,6 +139,7 @@ function RxEditors({
           <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-wide text-muted">Rest (s)</span>
           <CircularRepPicker
             aria-label={`${ex.name} rest seconds`}
+            unit="sec"
             value={rest}
             onChange={setRest}
             min={0}
@@ -157,6 +161,7 @@ function RxEditors({
         </Button>
       )}
     </div>
+    </PickerHost>
   );
 }
 
@@ -425,42 +430,46 @@ export function ExerciseCatalog() {
               </select>
             </label>
           </div>
+          <PickerHost>
           <div className="grid grid-cols-3 gap-2">
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-muted">Sets</span>
-              <input
-                className={inputClass}
-                type="number"
+            <div className="flex flex-col items-center gap-1">
+              <span className="text-xs font-medium text-muted">Sets</span>
+              <CircularRepPicker
+                aria-label="Sets"
+                unit="sets"
+                value={sets}
+                onChange={setSets}
                 min={1}
                 max={10}
-                value={sets}
-                onChange={(e) => setSets(Math.max(1, Math.min(10, Number(e.target.value) || 1)))}
+                step={1}
               />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-muted">Reps</span>
-              <input
-                className={inputClass}
-                type="number"
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <span className="text-xs font-medium text-muted">Reps</span>
+              <CircularRepPicker
+                aria-label="Reps"
+                unit="reps"
+                value={reps}
+                onChange={setReps}
                 min={1}
                 max={100}
-                value={reps}
-                onChange={(e) => setReps(Math.max(1, Math.min(100, Number(e.target.value) || 1)))}
+                step={1}
               />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-muted">Rest (s)</span>
-              <input
-                className={inputClass}
-                type="number"
+            </div>
+            <div className="flex flex-col items-center gap-1">
+              <span className="text-xs font-medium text-muted">Rest</span>
+              <CircularRepPicker
+                aria-label="Rest seconds"
+                unit="sec"
+                value={rest}
+                onChange={setRest}
                 min={0}
                 max={600}
                 step={5}
-                value={rest}
-                onChange={(e) => setRest(Math.max(0, Math.min(600, Number(e.target.value) || 0)))}
               />
-            </label>
+            </div>
           </div>
+          </PickerHost>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"

@@ -643,3 +643,51 @@ html.theme-vt::view-transition-new(root) {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Power saving mode: flat, still, cheap to draw ---------- */
+[data-power='save'] {
+  --rim: 0 0 #0000;
+  --elev-1: 0 0 #0000;
+  --elev-2: 0 0 #0000;
+  --elev-3: 0 0 #0000;
+  --well: 0 0 #0000;
+}
+[data-power='save'] *,
+[data-power='save'] *::before,
+[data-power='save'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+  text-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* Loading spinners still need to move so the app never looks frozen. */
+[data-power='save'] .animate-spin {
+  animation-duration: 1s !important;
+  animation-iteration-count: infinite !important;
+}
+[data-power='save'] .blur-2xl,
+[data-power='save'] .blur-3xl,
+[data-power='save'] .skeleton-block::after {
+  display: none;
+}
+[data-power='save'] .btn-3d-primary,
+[data-power='save'] .btn-3d-secondary,
+[data-power='save'] .btn-3d-danger,
+[data-power='save'] .btn-tint {
+  box-shadow: none !important;
+  background-image: none !important;
+}
+[data-power='save'] .btn-3d-secondary {
+  border: 1px solid rgb(var(--line));
+}
+[data-power='save'] .glass {
+  background: rgb(var(--surface));
+}
+[data-power='save']::view-transition-group(*),
+[data-power='save']::view-transition-old(*),
+[data-power='save']::view-transition-new(*) {
+  animation: none !important;
+}

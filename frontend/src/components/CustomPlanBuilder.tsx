@@ -8,7 +8,7 @@ import { cn } from '@/lib/cn';
 import { capitalize, WEEKDAYS_LONG } from '@/lib/format';
 import type { Exercise, Me, Plan } from '@/lib/types';
 import { validatePlanName } from '@/lib/validate';
-import { CircularRepPicker, closeAllNumberPickers } from './CircularRepPicker';
+import { CircularRepPicker, PickerHost, closeAllNumberPickers } from './CircularRepPicker';
 import { Button, Field, Notice, inputClass } from './ui';
 
 interface DraftEx {
@@ -522,6 +522,7 @@ export function CustomPlanBuilder({
                       </button>
                     </div>
                     {/* Rest first, then sets & reps — denser on mobile */}
+                    <PickerHost>
                     <div className="mt-1.5 grid grid-cols-3 gap-1 pl-5 sm:mt-2 sm:gap-2 sm:pl-6">
                       <div className="flex flex-col items-center gap-0.5">
                         <span className="text-[9px] font-medium uppercase tracking-wide text-muted sm:text-[10px]">Rest</span>
@@ -530,7 +531,6 @@ export function CustomPlanBuilder({
                           min={0}
                           max={300}
                           step={5}
-                          maxTicks={8}
                           unit="sec"
                           aria-label={`${e.name} rest`}
                           onChange={(n) => updateEx(d.weekday, idx, { restSeconds: n })}
@@ -543,7 +543,6 @@ export function CustomPlanBuilder({
                           min={1}
                           max={10}
                           step={1}
-                          maxTicks={10}
                           unit="sets"
                           aria-label={`${e.name} sets`}
                           onChange={(n) => updateEx(d.weekday, idx, { sets: n })}
@@ -556,13 +555,13 @@ export function CustomPlanBuilder({
                           min={1}
                           max={50}
                           step={1}
-                          maxTicks={8}
                           unit="reps"
                           aria-label={`${e.name} reps`}
                           onChange={(n) => updateEx(d.weekday, idx, { targetReps: n })}
                         />
                       </div>
                     </div>
+                    </PickerHost>
                   </li>
                 ))}
               </ul>
