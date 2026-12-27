@@ -1,0 +1,171 @@
+import { useEffect, useState } from 'react';
+import { DialRow } from '../components/Dial';
+import { Button, Card, Field, IconButton, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
+import { api } from '../lib/api';
+import { capitalize, WEEKDAYS_LONG } from '../lib/format';
+import type { Exercise, Me, Plan, PlanExercise } from '../lib/types';
+import { validatePlanName } from '../lib/validate';
+import type { Nav } from '../nav';
+
+interface Item {
+  exerciseId: string;
+  name: string;
+  muscle: string;
+  sets: number;
+  targetReps: number;
+  restSeconds: number;
+  /** Cardio is stored in seconds but picked in minutes. */
+  factor: number;
+  unit: 'reps' | 'sec' | 'min';
+}
+
+const unitOf = (e: Exercise) => (e.type === 'steady_cardio' ? 'min' : e.metric === 'time' ? 'sec' : 'reps');
+const item = (e: Exercise, sets: number, targetReps: number, restSeconds: number): Item => ({
+  exerciseId: e.id,
+  name: e.name,
+  muscle: e.muscle,
+  sets,
+  targetReps,
+  restSeconds,
+  unit: unitOf(e),
+  factor: unitOf(e) === 'min' ? 60 : 1,
+});
+const fromPlan = (pe: PlanExercise) => item(pe.exercise, pe.sets, pe.targetReps ?? pe.repMax, pe.restSeconds);
+
+export function PlanEditorScreen({ route, navigation }: { route: { params: { weekday: number } }; navigation: Nav }) {
+  const { weekday } = route.params;
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [ready, setReady] = useState(false);
+  const [catalogue, setCatalogue] = useState<Exercise[]>([]);
+  const [owned, setOwned] = useState<string[]>([]);
+  const [planName, setPlanName] = useState('My plan');
+  const [dayName, setDayName] = useState(WEEKDAYS_LONG[weekday]);
+  const [focus, setFocus] = useState('Custom');
+  const [items, setItems] = useState<Item[]>([]);
+  const [adding, setAdding] = useState(false);
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    Promise.all([api<Plan | null>('/plans/active'), api<Exercise[]>('/exercises'), api<Me>('/me')])
+      .then(([p, exercises, me]) => {
+        setPlan(p);
+        setCatalogue(exercises);
+        setOwned(me.equipment);
+        if (p) setPlanName(p.name);
+        const day = p?.days.find((d) => d.weekday === weekday);
+        if (day) {
+          setDayName(day.name);
+          setFocus(day.focus || 'Custom');
+          setItems(day.exercises.map(fromPlan));
+        }
+        setReady(true);
+      })
+      .catch((e) => {
+        setErr((e as Error).message);
+        setLoadFailed(true);
+      });
+  }, [weekday]);
+
+  const patch = (i: number, p: Partial<Item>) => setItems((list) => list.map((x, n) => (n === i ? { ...x, ...p } : x)));
+  const move = (i: number, dir: 1 | -1) =>
+    setItems((list) => {
+      const next = [...list];
+      const j = i + dir;
+      if (j < 0 || j >= next.length) return list;
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
+
+  function add(e: Exercise) {
+    const factor = unitOf(e) === 'min' ? 60 : 1;
+    const reps = e.defaultReps * (factor === 60 && e.defaultReps <= 120 ? 60 : 1);
+    setItems((list) => [...list, item(e, Math.min(10, Math.max(1, e.defaultSets)), Math.max(1, reps), Math.min(600, e.defaultRestSeconds))]);
+    setAdding(false);
+    setQ('');
+  }
+
+  async function save() {
+    const bad = validatePlanName(planName) ?? (items.length ? null : 'Add at least one exercise.');
+    if (bad) return setErr(bad);
+    setBusy(true);
+    setErr(null);
+    const clean = (list: Item[]) => list.map(({ exerciseId, sets, targetReps, restSeconds }) => ({ exerciseId, sets, targetReps: Math.max(1, Math.round(targetReps)), restSeconds }));
+    const edited = { weekday, name: dayName.trim() || WEEKDAYS_LONG[weekday], focus: focus.trim() || 'Custom', exercises: clean(items) };
+    // The API takes the whole week, so the other days are sent back unchanged.
+    const others = (plan?.days ?? [])
+      .filter((d) => d.weekday !== weekday)
+      .map((d) => ({ weekday: d.weekday, name: d.name, focus: d.focus || 'Custom', exercises: clean(d.exercises.map(fromPlan)) }));
+    try {
+      await api('/plans/custom', { method: 'POST', body: { name: planName.trim(), days: [...others, edited].sort((a, b) => a.weekday - b.weekday) } });
+      navigation.goBack();
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  }
+
+  if (!ready) return loadFailed ? <Screen><Notice>{err}</Notice></Screen> : <Loading />;
+
+  const needle = q.trim().toLowerCase();
+  const matches = catalogue
+    .filter((e) => !items.some((x) => x.exerciseId === e.id))
+    .filter((e) => (needle ? `${e.name} ${e.muscle} ${e.equipment.join(' ')}`.toLowerCase().includes(needle) : e.custom || !owned.length || e.equipment.every((k) => k === 'bodyweight' || owned.includes(k))))
+    .slice(0, 30);
+
+  return (
+    <Screen
+      edges={['bottom']}
+      footer={
+        <>
+          {err ? <Notice>{err}</Notice> : null}
+          <Button title="Save day" busy={busy} onPress={save} />
+        </>
+      }
+    >
+      <Muted>{WEEKDAYS_LONG[weekday].toUpperCase()} · other days stay as they are</Muted>
+      <Field label="Plan name" value={planName} onChangeText={setPlanName} maxLength={80} />
+      <Field label="Day name" value={dayName} onChangeText={setDayName} maxLength={60} />
+
+      {items.map((x, i) => (
+        <Card key={x.exerciseId}>
+          <Row style={{ gap: 4 }}>
+            <T weight="700" style={{ flex: 1 }}>{x.name}</T>
+            <IconButton name="arrow-up" label={`Move ${x.name} up`} onPress={() => move(i, -1)} />
+            <IconButton name="arrow-down" label={`Move ${x.name} down`} onPress={() => move(i, 1)} />
+            <IconButton name="trash" label={`Remove ${x.name}`} onPress={() => setItems((l) => l.filter((_, n) => n !== i))} />
+          </Row>
+          <DialRow
+            fields={[
+              { label: `${x.name} rest`, caption: 'Rest', unit: 'sec', value: x.restSeconds, min: 0, max: 300, step: 5, onChange: (restSeconds) => patch(i, { restSeconds }) },
+              { label: `${x.name} sets`, caption: 'Sets', unit: 'sets', value: x.sets, min: 1, max: 10, onChange: (sets) => patch(i, { sets }) },
+              {
+                label: `${x.name} ${x.unit}`,
+                caption: x.unit === 'reps' ? 'Reps' : 'Time',
+                unit: x.unit,
+                value: Math.round(x.targetReps / x.factor),
+                min: 1,
+                max: x.unit === 'reps' ? 50 : x.unit === 'sec' ? 300 : 120,
+                step: x.unit === 'sec' ? 5 : 1,
+                onChange: (n) => patch(i, { targetReps: n * x.factor }),
+              },
+            ]}
+          />
+        </Card>
+      ))}
+
+      {adding ? (
+        <Card>
+          <Field label="Search exercises" value={q} onChangeText={setQ} autoFocus />
+          {matches.map((e) => <Button key={e.id} title={`${e.name} · ${capitalize(e.muscle)}`} variant="secondary" onPress={() => add(e)} />)}
+          {!matches.length ? <Muted>No matches.</Muted> : null}
+          <Button title="Cancel" variant="ghost" onPress={() => setAdding(false)} />
+        </Card>
+      ) : items.length < 12 ? (
+        <Button title="Add exercise" icon="add" variant="secondary" onPress={() => setAdding(true)} />
+      ) : null}
+    </Screen>
+  );
+}
