@@ -1,3 +1,4 @@
+import { Swing } from '../components/motion';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
 import { Button, Muted, Notice, Row, T } from '../components/ui';
@@ -63,7 +64,9 @@ export function CoachScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.bg }} behavior="padding">
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+    <Swing>
+    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 16, gap: 10 }} onContentSizeChange={() => scroll.current?.scrollToEnd()}>
         {history.error ? <Notice>{history.error}</Notice> : null}
         {!messages.length && !history.loading ? (
@@ -113,5 +116,7 @@ export function CoachScreen() {
         <Button title="Send" icon="send" disabled={!text.trim() || sending} onPress={() => void send(text)} />
       </Row>
     </KeyboardAvoidingView>
+    </Swing>
+    </View>
   );
 }

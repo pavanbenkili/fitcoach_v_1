@@ -1,3 +1,5 @@
+import { Ionicons } from '@expo/vector-icons';
+import { Flip, Float, Spin } from '../components/motion';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -292,7 +294,12 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
     const seconds = session.durationSec ?? (session.durationMin ?? 0) * 60;
     return (
       <Screen edges={['bottom']} footer={<Button title="Done" onPress={() => navigation.goBack()} />}>
-        <T size={28} weight="800">Workout done</T>
+        <View style={{ alignItems: 'center', paddingVertical: 12 }}>
+          <Spin>
+            <Ionicons name="trophy" size={96} color="#fbbf24" />
+          </Spin>
+        </View>
+        <T size={28} weight="800" center>Workout done</T>
         <Muted>{session.name}</Muted>
         <Row style={{ flexWrap: 'wrap' }}>
           <Stat label="Sets" value={setsDone} />
@@ -382,11 +389,15 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
 
       {!log ? (
         <View style={{ alignItems: 'center', gap: 14, paddingTop: 8 }}>
-          <Ring phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} plain={prefs.powerSave} size={ringSize}>
-            <T size={13} weight="800" color={tint}>{label}</T>
-            <T size={62} weight="800">{guide ? clock(left) : phase === 'done' ? `${setsDone}/${setsTotal}` : <Elapsed since={session.startedAt} />}</T>
-            <Muted>{phase === 'work' ? `of ${clock(guide!.durationSec)} set` : phase === 'rest' ? 'Breathe and recover' : phase === 'idle' ? 'Workout time' : 'Great work'}</Muted>
-          </Ring>
+          <Float active={!!guide && !paused}>
+            <Flip flipKey={phase}>
+              <Ring phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} plain={prefs.powerSave} size={ringSize}>
+                <T size={13} weight="800" color={tint}>{label}</T>
+                <T size={62} weight="800">{guide ? clock(left) : phase === 'done' ? `${setsDone}/${setsTotal}` : <Elapsed since={session.startedAt} />}</T>
+                <Muted>{phase === 'work' ? `of ${clock(guide!.durationSec)} set` : phase === 'rest' ? 'Breathe and recover' : phase === 'idle' ? 'Workout time' : 'Great work'}</Muted>
+              </Ring>
+            </Flip>
+          </Float>
           {shownEx ? (
             <View style={{ alignItems: 'center', gap: 4 }}>
               {phase === 'rest' ? <Muted>UP NEXT</Muted> : null}

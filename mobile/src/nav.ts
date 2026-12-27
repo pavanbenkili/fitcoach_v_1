@@ -11,5 +11,5 @@ export type Routes = {
   PlanEditor: { weekday: number };
   Profile: undefined;
 };
-export type Tabs = { Home: undefined; Plan: undefined; Exercises: undefined; Progress: undefined; Coach: undefined };
+export type Tabs = { Home: undefined; Plan: undefined; Exercises: undefined; Progress: undefined; Coach: undefined; Admin: undefined };
 export type Nav = NavigationProp<Routes>;

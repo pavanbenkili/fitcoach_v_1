@@ -11,6 +11,8 @@ import { Button, IconButton, Loading, Notice, type IconName } from './components
 import { AuthProvider, useAuth } from './lib/auth';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import type { Nav, Routes, Tabs } from './nav';
+import { Flip } from './components/motion';
+import { AdminScreen } from './screens/Admin';
 import { CoachScreen } from './screens/Coach';
 import { ExercisesScreen } from './screens/Exercises';
 import { HomeScreen } from './screens/Home';
@@ -26,14 +28,15 @@ import { WorkoutScreen } from './screens/Workout';
 const Stack = createNativeStackNavigator<Routes>();
 const Tab = createBottomTabNavigator<Tabs>();
 
-const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles' };
+const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles', Admin: 'shield-checkmark' };
 
 function MainTabs({ navigation }: { navigation: Nav }) {
   const { colors: c, prefs } = usePrefs();
+  const { me } = useAuth();
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
-        animation: prefs.powerSave ? 'none' : 'fade',
+        animation: 'none',
         headerStyle: { backgroundColor: c.bg },
         headerShadowVisible: false,
         headerTitleStyle: { fontWeight: '800' },
@@ -42,7 +45,11 @@ function MainTabs({ navigation }: { navigation: Nav }) {
             <IconButton name="person" label="Profile" onPress={() => navigation.navigate('Profile')} />
           </View>
         ),
-        tabBarIcon: ({ color, size }) => <Ionicons name={ICONS[route.name]} size={size} color={color} />,
+        tabBarIcon: ({ color, size, focused }) => (
+          <Flip flipKey={String(focused)}>
+            <Ionicons name={ICONS[route.name]} size={focused ? size + 3 : size} color={color} />
+          </Flip>
+        ),
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.muted,
         tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line },
@@ -54,6 +61,7 @@ function MainTabs({ navigation }: { navigation: Nav }) {
       <Tab.Screen name="Exercises" component={ExercisesScreen} options={{ title: 'Moves' }} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="Coach" component={CoachScreen} />
+      {me?.user.isAdmin ? <Tab.Screen name="Admin" component={AdminScreen} /> : null}
     </Tab.Navigator>
   );
 }
@@ -80,7 +88,7 @@ function Root() {
   return (
     <NavigationContainer theme={{ ...base, colors: { ...base.colors, background: c.bg, card: c.bg, text: c.ink, primary: c.primary, border: c.line } }}>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Stack.Navigator screenOptions={{ animation: prefs.powerSave ? 'none' : 'slide_from_right', headerShadowVisible: false }}>
+      <Stack.Navigator screenOptions={{ animation: prefs.powerSave ? 'none' : 'fade', headerShadowVisible: false }}>
         {!me ? (
           <>
             <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />

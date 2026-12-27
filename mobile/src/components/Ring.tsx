@@ -28,6 +28,7 @@ export function Ring({ phase, fill, plain, size, children }: { phase: Phase; fil
               return <Line key={i} x1={C + 110 * Math.cos(a)} y1={C + 110 * Math.sin(a)} x2={C + r2 * Math.cos(a)} y2={C + r2 * Math.sin(a)} stroke={i / 60 <= pct && pct > 0 ? color : line} strokeWidth={2} />;
             })
           : null}
+        {!plain ? <Circle cx={C} cy={C + 9} r={R} stroke="#000" strokeOpacity={0.22} strokeWidth={20} fill="none" /> : null}
         <Circle cx={C} cy={C} r={R} stroke={soft} strokeWidth={18} fill="none" />
         {pct > 0 ? (
           <Circle cx={C} cy={C} r={R} stroke={color} strokeWidth={18} fill="none" strokeLinecap={plain ? 'butt' : 'round'} strokeDasharray={[pct * LENGTH, LENGTH]} rotation={-90} origin={`${C}, ${C}`} />

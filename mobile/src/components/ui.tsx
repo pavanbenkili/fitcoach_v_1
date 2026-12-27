@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { tap, useColors } from '../lib/prefs';
+import { Press, Rise, Swing, useMotionOn } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -43,6 +44,7 @@ export function Screen({
   return (
     <ScrollLock.Provider value={setLocked}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={edges}>
+        <Swing>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
           {scroll ? (
             <ScrollView
@@ -51,13 +53,18 @@ export function Screen({
               contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 12 }}
               refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} /> : undefined}
             >
-              {children}
+              {Children.toArray(children).map((child, i) => (
+                <Rise key={isValidElement(child) ? child.key : i} delay={Math.min(i, 8) * 70}>
+                  {child}
+                </Rise>
+              ))}
             </ScrollView>
           ) : (
             <View style={{ flex: 1 }}>{children}</View>
           )}
           {footer ? <View style={{ padding: 16, paddingTop: 8, gap: 8, borderTopWidth: 1, borderColor: c.line }}>{footer}</View> : null}
         </KeyboardAvoidingView>
+        </Swing>
       </SafeAreaView>
     </ScrollLock.Provider>
   );
@@ -94,7 +101,8 @@ export const Muted = (p: Omit<ComponentProps<typeof T>, 'color'>) => {
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
-  return <View style={[{ backgroundColor: c.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderColor: c.line, gap: 8 }, style]}>{children}</View>;
+  const depth = useMotionOn() ? 5 : 1;
+  return <View style={[{ backgroundColor: c.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderBottomWidth: depth, borderColor: c.line, gap: 8 }, style]}>{children}</View>;
 }
 
 export const Row = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => (
@@ -121,8 +129,10 @@ export function Button({
   const c = useColors();
   const bg = variant === 'primary' ? c.primary : variant === 'danger' ? c.danger : variant === 'secondary' ? c.soft : 'transparent';
   const fg = variant === 'primary' ? c.onPrimary : variant === 'danger' ? '#fff' : c.ink;
+  const raised = useMotionOn() && variant !== 'ghost';
+  const [pressed, setPressed] = useState(false);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={title}
       disabled={disabled || busy}
@@ -131,21 +141,24 @@ export function Button({
         onPress();
       }}
       android_ripple={{ color: '#ffffff33' }}
-      style={({ pressed }) => [
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[
+        { borderBottomWidth: raised ? 4 : 0, borderColor: 'rgba(0,0,0,0.28)' },
         { minHeight: 48, borderRadius: 999, paddingHorizontal: 18, backgroundColor: bg, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
         style,
       ]}
     >
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
       <Text style={{ color: fg, fontSize: 15, fontWeight: '700' }}>{title}</Text>
-    </Pressable>
+    </Press>
   );
 }
 
 export function IconButton({ name, label, onPress, color, active }: { name: IconName; label: string; onPress: () => void; color?: string; active?: boolean }) {
   const c = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={6}
@@ -156,14 +169,14 @@ export function IconButton({ name, label, onPress, color, active }: { name: Icon
       style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.primary : c.soft }}
     >
       <Ionicons name={name} size={20} color={active ? c.onPrimary : color ?? c.ink} />
-    </Pressable>
+    </Press>
   );
 }
 
 export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected }}
@@ -174,7 +187,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       style={{ minHeight: 40, minWidth: 48, paddingHorizontal: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: selected ? c.primary : c.soft }}
     >
       <Text style={{ color: selected ? c.onPrimary : c.ink, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 export const Chips = ({ children }: { children: ReactNode }) => <Row style={{ flexWrap: 'wrap', gap: 8 }}>{children}</Row>;
@@ -182,7 +195,7 @@ export const Chips = ({ children }: { children: ReactNode }) => <Row style={{ fl
 export function Choice({ title, blurb, selected, onPress }: { title: string; blurb: string; selected: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ selected }}
@@ -194,7 +207,7 @@ export function Choice({ title, blurb, selected, onPress }: { title: string; blu
     >
       <T size={17} weight="700">{title}</T>
       <Muted>{blurb}</Muted>
-    </Pressable>
+    </Press>
   );
 }
 
