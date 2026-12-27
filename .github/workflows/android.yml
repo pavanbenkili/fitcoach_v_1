@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
@@ -41,3 +41,12 @@ jobs:
         with:
           name: FitCoach-apk
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
+      # A fixed link to the latest APK, so a phone can download it without sign-in or unzip.
+      - name: Publish the APK link
+        if: github.ref == 'refs/heads/mobile-app' || github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk FitCoach.apk
+          gh release view android-app >/dev/null 2>&1 || gh release create android-app --target "$GITHUB_SHA" --prerelease --title "FitCoach Android app" --notes "Test build. Download FitCoach.apk on your Android phone."
+          gh release upload android-app FitCoach.apk --clobber
