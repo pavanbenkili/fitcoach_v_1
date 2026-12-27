@@ -1,0 +1,14 @@
+[Unit]
+Description=FitCoach API (NestJS)
+After=network.target
+
+[Service]
+User=__APP_USER__
+WorkingDirectory=/opt/fitcoach/backend
+EnvironmentFile=/opt/fitcoach/backend/.env
+ExecStart=/usr/bin/node dist/main.js
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
