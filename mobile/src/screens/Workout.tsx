@@ -10,6 +10,7 @@ import { PHASE_COLOR, Ring, type Phase } from '../components/Ring';
 import { Button, Card, Field, IconButton, Loading, Muted, Notice, ProgressBar, Row, Screen, Stat, T } from '../components/ui';
 import { api } from '../lib/api';
 import { clock, formatKg, unitFor } from '../lib/format';
+import { showTimerNotice, stopTimerNotice } from '../lib/notification';
 import { buzz, usePrefs } from '../lib/prefs';
 import type { Exercise, Session, SessionExercise, SetEntry } from '../lib/types';
 import type { Nav } from '../nav';
@@ -136,6 +137,28 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
     void activateKeepAwakeAsync('workout').catch(() => {});
     return () => void deactivateKeepAwake('workout').catch(() => {});
   }, [awake]);
+
+  // One notification on the lock screen follows the timer.
+  useEffect(() => {
+    if (!restored || !session) return;
+    if (session.status !== 'in_progress') return stopTimerNotice();
+    const hit = guide ? queueOf(session).find((x) => x.set.id === guide.setId) : null;
+    const shown = (guide?.kind === 'rest' ? nextSet(session, guide.setId) : hit) ?? nextSet(session);
+    const { setsDone: done, setsTotal: total } = session.totals;
+    const mode = !guide ? 'idle' : guide.pausedAt ? 'paused' : guide.kind;
+    const word = !guide ? (done ? 'READY' : 'GET READY') : guide.pausedAt ? 'PAUSED' : guide.kind === 'work' ? 'WORKING' : 'RESTING';
+    void showTimerNotice({
+      mode,
+      title: shown ? `${word} · ${shown.ex.exercise.name}` : 'ALL SETS DONE',
+      detail: shown ? `${guide?.kind === 'rest' ? 'Next: ' : ''}Set ${shown.set.setNumber} of ${shown.ex.sets.length} · ${done}/${total} sets done` : `${done}/${total} sets done`,
+      startedAt: new Date(session.startedAt).getTime(),
+      endAt: guide ? guide.startedAt + (guide.pausedMs ?? 0) + guide.durationSec * 1000 : 0,
+      duration: guide ? guide.durationSec * 1000 : 0,
+      remaining: guide ? Math.max(0, guide.durationSec - elapsedOf(guide, Date.now())) * 1000 : 0,
+      percent: total ? Math.round((done / total) * 100) : 0,
+      saver: prefs.powerSave,
+    });
+  }, [restored, session, guide, prefs.powerSave]);
 
   const begin = useCallback((kind: 'work' | 'rest', setId: string, durationSec: number) => {
     setGuide({ kind, setId, startedAt: Date.now(), durationSec });
@@ -270,6 +293,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
     try {
       await api(`/workouts/${id}`, { method: 'DELETE' });
       await store.set(guideKey(id), null);
+      stopTimerNotice();
       navigation.goBack();
     } catch (e) {
       setErr((e as Error).message);

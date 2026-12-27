@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, session } from './api';
+import { stopTimerNotice } from './notification';
 import type { Me } from './types';
 
 interface Value {
@@ -28,7 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    session.onExpired(() => setMe(null));
+    session.onExpired(() => {
+      stopTimerNotice();
+      setMe(null);
+    });
     (async () => {
       if (await session.load()) await refresh();
       setLoading(false);
@@ -42,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = async () => {
     await api('/auth/logout', { method: 'POST' }).catch(() => {});
     await session.set(null);
+    stopTimerNotice();
     setError(null);
     setMe(null);
   };
