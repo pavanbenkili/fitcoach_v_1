@@ -9,7 +9,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { User } from '../db/entities';
+import { User, WorkoutSession } from '../db/entities';
 
 export interface AuthUser {
   id: string;
@@ -28,6 +28,7 @@ export class AuthGuard implements CanActivate {
   constructor(
     private readonly jwt: JwtService,
     @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectRepository(WorkoutSession) private readonly sessions: Repository<WorkoutSession>,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -64,8 +65,12 @@ export class AuthGuard implements CanActivate {
           throw new ForbiddenException('A trainer cannot do this for a user');
         }
         req.user = { id: trainee.id, email: trainee.email, isAdmin: false, isActive: true } satisfies AuthUser;
-      } else if (user.trainerId && !reading && TRAINING.includes(area)) {
-        throw new ForbiddenException('Your trainer controls your training. You can view it only.');
+      } else if (
+        user.trainerId && !reading && TRAINING.includes(area) &&
+        // Only while the trainer is running a workout; otherwise the user edits as usual.
+        (await this.sessions.existsBy({ userId: user.id, status: 'in_progress', trainerRun: true }))
+      ) {
+        throw new ForbiddenException('Your trainer is running your workout. You can view only until it ends.');
       }
       return true;
     } catch (e) {

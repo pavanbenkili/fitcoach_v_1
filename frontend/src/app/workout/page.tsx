@@ -137,7 +137,7 @@ function WorkoutRoute() {
     if (acting) router.replace('/trainer');
   }, [acting, router]);
   if (loading || acting) return null;
-  if (me?.trainer) return <TraineeLive id={id} trainer={me.trainer.name} />;
+  if (me?.trainingNow && me.trainer) return <TraineeLive id={id} trainer={me.trainer.name} />;
   return <WorkoutScreen />;
 }
 

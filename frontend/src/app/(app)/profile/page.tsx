@@ -95,7 +95,7 @@ export default function ProfilePage() {
       <Surface>
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-xl font-semibold">Your setup</h2>
-          {!me.trainer && (
+          {!me.trainingNow && (
             <Link href="/onboarding" className="inline-flex h-9 items-center gap-2 rounded-full bg-soft px-4 text-sm font-semibold hover:bg-line/70">
               <Pencil className="h-4 w-4" aria-hidden /> Edit
             </Link>
@@ -109,7 +109,7 @@ export default function ProfilePage() {
             </div>
           ))}
         </dl>
-        {!me.trainer && (
+        {!me.trainingNow && (
           <Button variant="secondary" className="mt-3" onClick={() => router.push('/plan?design=1')} icon={<PenLine className="h-4 w-4" aria-hidden />}>
             Design my plan
           </Button>

@@ -172,7 +172,7 @@ function RxEditors({
  */
 export function ExerciseCatalog() {
   const { me, acting } = useAuth();
-  const locked = !!me?.trainer && !acting;
+  const locked = !!me?.trainingNow && !acting;
   const [tab, setTab] = useState<Tab>('library');
   const [available, setAvailable] = useState<Exercise[]>([]);
   const [mine, setMine] = useState<Exercise[]>([]);

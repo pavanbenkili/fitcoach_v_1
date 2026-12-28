@@ -153,7 +153,7 @@ function DayTable({ day, onHowTo }: { day: PlanDay; onHowTo: (ex: Exercise) => v
 export default function PlanPage() {
   const router = useRouter();
   const { me, acting } = useAuth();
-  const locked = !!me?.trainer && !acting;
+  const locked = !!me?.trainingNow && !acting;
   const { data: plan, loading, error, setData } = useFetch<Plan | null>('/plans/active');
   const [customOpen, setCustomOpen] = useState(false);
   const [editWeekday, setEditWeekday] = useState<number | null>(null);
@@ -292,7 +292,7 @@ export default function PlanPage() {
       )}
 
       {!plan && locked ? (
-        <EmptyState title="No plan yet" body="Your trainer will make your plan." />
+        <EmptyState title="No plan yet" body="You can make one after your trainer ends this workout." />
       ) : !plan ? (
         <EmptyState
           title="No plan yet"

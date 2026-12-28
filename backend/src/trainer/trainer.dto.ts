@@ -5,7 +5,7 @@ export class LinkTraineeDto {
   code: string;
 }
 
-export const TRAINER_ACTIONS = ['start', 'startSet', 'doneSet', 'pause', 'resume', 'skipRest', 'finish', 'discard'] as const;
+export const TRAINER_ACTIONS = ['start', 'take', 'startSet', 'doneSet', 'pause', 'resume', 'skipRest', 'finish', 'discard'] as const;
 
 export class TrainerActionDto {
   @IsIn(TRAINER_ACTIONS)

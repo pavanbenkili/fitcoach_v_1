@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Not, Repository } from 'typeorm';
-import { PlanDay, PlanExercise, SetLog, WorkoutSession } from '../db/entities';
+import { Exercise, PlanDay, PlanExercise, SetLog, WorkoutSession } from '../db/entities';
 import { serializeExercise } from '../exercises/serialize';
 import { UpdateSetDto } from './workouts.dto';
 import { durationMinutes, serializeSession, sessionTotals } from './serialize';
@@ -196,6 +196,60 @@ export class WorkoutsService {
         actualReps: targetReps,
         completed: false,
       }),
+    );
+    await this.persistDb();
+    return this.get(userId, sessionId);
+  }
+
+  async removeSet(userId: string, sessionId: string, setId: string) {
+    await this.loadOpen(userId, sessionId);
+    const set = await this.setLogs.findOneBy({ id: setId, sessionId });
+    if (!set) throw new NotFoundException('Set not found');
+    const sets = await this.setLogs.find({ where: { sessionId, exerciseId: set.exerciseId }, order: { setNumber: 'ASC' } });
+    if (sets.length <= 1) throw new BadRequestException('An exercise needs at least one set');
+    await this.setLogs.delete(set.id);
+    for (const [i, s] of sets.filter((x) => x.id !== set.id).entries()) {
+      if (s.setNumber !== i + 1) await this.setLogs.update(s.id, { setNumber: i + 1 });
+    }
+    await this.persistDb();
+    return this.get(userId, sessionId);
+  }
+
+  async setRest(userId: string, sessionId: string, exerciseId: string, restSeconds: number) {
+    await this.loadOpen(userId, sessionId);
+    const result = await this.setLogs.update({ sessionId, exerciseId }, { restTarget: restSeconds });
+    if (result.affected === 0) throw new NotFoundException('Exercise not found in this workout');
+    await this.persistDb();
+    return this.get(userId, sessionId);
+  }
+
+  /** Adds an exercise to the running workout only; the weekly plan stays as it is. */
+  async addExercise(userId: string, sessionId: string, exerciseId: string) {
+    await this.loadOpen(userId, sessionId);
+    const exercise = await this.ds.getRepository(Exercise).findOneBy({ id: exerciseId });
+    if (!exercise || (exercise.userId && exercise.userId !== userId)) throw new NotFoundException('Exercise not found');
+    const existing = await this.setLogs.findBy({ sessionId });
+    if (existing.some((s) => s.exerciseId === exerciseId)) {
+      throw new BadRequestException('This exercise is already in the workout');
+    }
+    const info = serializeExercise(exercise);
+    const order = Math.max(-1, ...existing.map((s) => s.exerciseOrder)) + 1;
+    await this.setLogs.save(
+      Array.from({ length: info.defaultSets }, (_, i) =>
+        this.setLogs.create({
+          sessionId,
+          exerciseId,
+          exerciseOrder: order,
+          setNumber: i + 1,
+          repMin: info.defaultReps,
+          repMax: info.defaultReps,
+          targetReps: info.defaultReps,
+          restTarget: info.defaultRestSeconds,
+          targetWeightKg: null,
+          actualReps: info.defaultReps,
+          completed: false,
+        }),
+      ),
     );
     await this.persistDb();
     return this.get(userId, sessionId);

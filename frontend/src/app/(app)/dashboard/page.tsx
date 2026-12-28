@@ -16,7 +16,7 @@ import type { PlanDay, ProgressSummary, TodayInfo } from '@/lib/types';
 
 export default function DashboardPage() {
   const { me, acting } = useAuth();
-  const locked = !!me?.trainer && !acting;
+  const locked = !!me?.trainingNow && !acting;
   const router = useRouter();
   const today = useFetch<TodayInfo>(`/plans/today?weekday=${localWeekday()}`);
   const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`);

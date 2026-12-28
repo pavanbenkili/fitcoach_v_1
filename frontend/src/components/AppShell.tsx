@@ -107,7 +107,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
           <TrainingBanner />
-          <PageFade>{children}</PageFade>
+          <PageFade key={`${acting?.id ?? 'me'}:${!!me?.trainingNow}`}>{children}</PageFade>
         </main>
       </div>
 

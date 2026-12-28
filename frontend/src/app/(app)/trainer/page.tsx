@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircularRepPicker, PickerHost } from '@/components/CircularRepPicker';
 import { currentSet, LiveTimer } from '@/components/LiveSession';
+import { SetEditor, type Send } from '@/components/SetEditor';
 import { Button, Notice, PageTitle, Spinner, Surface } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { localWeekday, unitFor, WEEKDAYS_SHORT } from '@/lib/format';
-import type { Trainee } from '@/lib/types';
+import type { Session, Trainee } from '@/lib/types';
 
 type Row = Trainee & { receivedAt: number };
 
@@ -23,6 +24,13 @@ export default function TrainerPage() {
   /** Goes up on every change, so a slower, older refresh cannot overwrite it. */
   const version = useRef(0);
   const isTrainer = !!me?.user.isTrainer;
+  const [shown, setShown] = useState('all');
+  useEffect(() => setShown(sessionStorage.getItem('fitcoach_shown') ?? 'all'), []);
+  const show = (id: string) => {
+    setShown(id);
+    sessionStorage.setItem('fitcoach_shown', id);
+  };
+  const selected = rows?.some((r) => r.id === shown) ? shown : 'all';
 
   const load = useCallback(async () => {
     const seen = version.current;
@@ -83,10 +91,26 @@ export default function TrainerPage() {
       ) : !rows.length ? (
         <Notice tone="info">No users yet. Ask a user to open You → Trainer → Get 6-digit code.</Notice>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <>
+        <div className="sticky top-14 z-20 flex gap-2 overflow-x-auto py-1">
+          {[{ id: 'all', name: 'All users', session: null }, ...rows].map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-pressed={selected === r.id}
+              aria-label={`Show ${r.name}`}
+              onClick={() => show(r.id)}
+              className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold shadow-elev-1', selected === r.id ? 'bg-primary text-on-primary' : 'bg-soft')}
+            >
+              {r.session && <span className={cn('h-2 w-2 rounded-full', r.session.timer?.kind === 'rest' ? 'bg-sky-400' : 'bg-emerald-400')} aria-hidden />}
+              {r.name}
+            </button>
+          ))}
+        </div>
+        <div className={cn('grid gap-4', selected === 'all' && 'md:grid-cols-2')}>
           {rows.map((t) => (
+            <div key={t.id} hidden={selected !== 'all' && selected !== t.id}>
             <TraineeCard
-              key={t.id}
               trainee={t}
               onChanged={(next) => {
                 version.current++;
@@ -96,29 +120,63 @@ export default function TrainerPage() {
                     : (all ?? []).filter((r) => r.id !== t.id),
                 );
               }}
+              onSending={() => version.current++}
+              onStale={() => void load()}
             />
+            </div>
           ))}
         </div>
+        </>
       )}
     </div>
   );
 }
 
-function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: Trainee | null) => void }) {
+function TraineeCard({
+  trainee,
+  onChanged,
+  onSending,
+  onStale,
+}: {
+  trainee: Row;
+  onChanged: (next: Trainee | null) => void;
+  onSending: () => void;
+  onStale: () => void;
+}) {
   const router = useRouter();
   const { startActing } = useAuth();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [asking, setAsking] = useState<'remove' | 'discard' | null>(null);
   const [dayId, setDayId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<{ setId: string; reps?: number; kg?: number }>({ setId: '' });
+  const [editing, setEditing] = useState(false);
+  /** Saves for one user go one after another, so two quick edits cannot overwrite each other. */
+  const queue = useRef(Promise.resolve());
+  const waiting = useRef(0);
 
   const s = trainee.session;
   const hit = s ? currentSet(s) : null;
   const unit = hit ? unitFor(hit.ex.exercise) : null;
-  const mine = draft.setId === hit?.set.id ? draft : { setId: hit?.set.id ?? '' };
-  const reps = mine.reps ?? (hit && unit ? Math.round((hit.set.actualReps ?? hit.set.targetReps) / unit.factor) : 0);
-  const kg = mine.kg ?? hit?.set.actualWeightKg ?? hit?.set.targetWeightKg ?? 0;
+  const reps = hit && unit ? Math.round((hit.set.actualReps ?? hit.set.targetReps) / unit.factor) : 0;
+  const kg = hit?.set.actualWeightKg ?? hit?.set.targetWeightKg ?? 0;
+
+  const send: Send = (path, method, body) => {
+    setErr(null);
+    onSending();
+    waiting.current++;
+    queue.current = queue.current.then(async () => {
+      try {
+        const session = await api<Session>(path, { method, body, as: trainee.id });
+        // Show the result of the last save only, so earlier replies do not undo newer picks.
+        if (waiting.current === 1) onChanged({ ...trainee, session });
+      } catch (e) {
+        setErr((e as Error).message);
+        onStale();
+      }
+      waiting.current--;
+    });
+  };
+  const setPath = hit ? `/workouts/${s!.id}/sets/${hit.set.id}` : '';
   const day = trainee.days.find((d) => d.id === dayId) ?? trainee.days.find((d) => d.weekday === localWeekday()) ?? trainee.days[0];
 
   async function run(work: () => Promise<Trainee | null>) {
@@ -126,6 +184,7 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
     setErr(null);
     setAsking(null);
     try {
+      await queue.current; // edits first, then the button
       onChanged(await work());
     } catch (e) {
       setErr((e as Error).message);
@@ -177,6 +236,14 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
             </Button>
           </>
         )
+      ) : !s.trainerRun ? (
+        <>
+          <LiveTimer session={s} receivedAt={trainee.receivedAt} />
+          <p className="text-sm text-muted">{trainee.name} is training on their own.</p>
+          <Button className="w-full" loading={busy} onClick={() => act('take')}>
+            Take control
+          </Button>
+        </>
       ) : (
         <>
           <LiveTimer session={s} receivedAt={trainee.receivedAt} />
@@ -189,7 +256,7 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
                     aria-label={`${unit.label} done by ${trainee.name}`}
                     unit={unit.unit}
                     value={reps}
-                    onChange={(v) => setDraft({ ...mine, reps: v })}
+                    onChange={(v) => send(setPath, 'PATCH', { actualReps: Math.round(v * unit.factor) })}
                     min={1}
                     max={unit.unit === 'sec' ? 300 : 50}
                     step={unit.unit === 'sec' ? 5 : 1}
@@ -202,7 +269,7 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
                       aria-label={`Weight for ${trainee.name}`}
                       unit="kg"
                       value={kg}
-                      onChange={(v) => setDraft({ ...mine, kg: v })}
+                      onChange={(v) => send(setPath, 'PATCH', { actualWeightKg: v })}
                       min={0}
                       max={300}
                       step={2.5}
@@ -218,13 +285,7 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
               <Button
                 loading={busy}
                 icon={<Check className="h-4 w-4" />}
-                onClick={() =>
-                  act('doneSet', {
-                    setId: hit.set.id,
-                    actualReps: Math.max(1, Math.round(reps * unit!.factor)),
-                    ...(hit.ex.exercise.weighted ? { actualWeightKg: kg } : {}),
-                  })
-                }
+                onClick={() => act('doneSet', { setId: hit.set.id })}
               >
                 Done set
               </Button>
@@ -250,6 +311,10 @@ function TraineeCard({ trainee, onChanged }: { trainee: Row; onChanged: (next: T
               {s.timer?.paused ? 'Resume' : 'Pause'}
             </Button>
           </div>
+          <Button variant="secondary" size="sm" className="w-full" onClick={() => setEditing((v) => !v)}>
+            {editing ? 'Hide sets' : 'Edit all sets'}
+          </Button>
+          {editing && <SetEditor session={s} traineeId={trainee.id} send={send} />}
           <div className="flex justify-between text-xs font-semibold">
             <button type="button" className="text-primary" disabled={busy || !s.totals.setsDone} onClick={() => act('finish')}>
               Finish workout

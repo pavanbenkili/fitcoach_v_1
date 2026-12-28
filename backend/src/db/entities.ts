@@ -177,6 +177,8 @@ export class WorkoutSession {
   @Column({ type: DATE_TYPE }) startedAt: Date;
   @Column({ type: DATE_TYPE, nullable: true }) completedAt: Date | null;
   @Column({ type: 'text', default: '' }) notes: string;
+  /** A trainer is running this workout: the user can only view until it ends. */
+  @Column({ type: 'boolean', default: false }) trainerRun: boolean;
   /** JSON of the trainer's work/rest countdown; empty when nothing is running. */
   @Column({ type: 'text', default: '' }) timer: string;
   @OneToMany(() => SetLog, (s) => s.session, { cascade: ['insert'] }) sets: SetLog[];

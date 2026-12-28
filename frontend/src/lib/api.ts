@@ -39,11 +39,13 @@ export class ApiError extends Error {
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** A trainer acting for this user, for one request. */
+  as?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const token = tokenStore.get();
-  const acting = ACTING_PATHS.test(path) ? actingStore.get() : null;
+  const actAs = opts.as ?? (ACTING_PATHS.test(path) ? actingStore.get()?.id : undefined);
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -51,7 +53,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(acting ? { 'X-Trainee-Id': acting.id } : {}),
+        ...(actAs ? { 'X-Trainee-Id': actAs } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store',

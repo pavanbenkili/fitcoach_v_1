@@ -81,6 +81,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await refresh();
   }, [refresh]);
 
+  // A linked user: notice when the trainer starts or ends a workout.
+  const watching = !acting && me?.trainer?.id;
+  const trainingNow = !!me?.trainingNow;
+  useEffect(() => {
+    if (!watching) return;
+    const id = window.setInterval(async () => {
+      try {
+        const s = await api<{ trainerRun?: boolean } | null>('/workouts/active');
+        if (!!s?.trainerRun !== trainingNow) await refresh();
+      } catch {}
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [watching, trainingNow, refresh]);
+
   const signIn = useCallback(
     async (token: string) => {
       actingStore.set(null);

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
-import { Equipment, Profile, User, UserEquipment } from '../db/entities';
+import { Equipment, Profile, User, UserEquipment, WorkoutSession } from '../db/entities';
 import { FONTS, INJURY_AREAS, PALETTES, UpdateProfileDto, UpdateThemeDto } from './profile.dto';
 
 const PALETTE_SET = new Set<string>(PALETTES);
@@ -46,6 +46,8 @@ export class ProfileService {
     const trainer = user.trainerId ? await this.users.findOneBy({ id: user.trainerId }) : null;
     return {
       trainer: trainer ? { id: trainer.id, name: trainer.name } : null,
+      trainingNow:
+        !!trainer && (await this.ds.getRepository(WorkoutSession).existsBy({ userId, status: 'in_progress', trainerRun: true })),
       user: {
         id: user.id,
         isTrainer: !!user.isTrainer,

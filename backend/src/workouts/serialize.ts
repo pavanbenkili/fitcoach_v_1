@@ -80,6 +80,7 @@ export function serializeSession(s: WorkoutSession) {
     durationSec: durationSeconds(s),
     notes: s.notes,
     timer: readTimer(s),
+    trainerRun: !!s.trainerRun,
     exercises: [...groups.values()],
     totals: sessionTotals(sets),
   };

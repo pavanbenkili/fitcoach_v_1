@@ -46,6 +46,8 @@ export interface Me {
   equipment: string[];
   /** Set while a trainer controls this user's training. */
   trainer?: { id: string; name: string } | null;
+  /** True while the trainer is running a workout: view only until it ends. */
+  trainingNow?: boolean;
 }
 
 export interface EquipmentItem {
@@ -155,6 +157,7 @@ export interface Trainee {
 export interface Session {
   /** The trainer's countdown, when a trainer runs the workout. */
   timer?: SessionTimer | null;
+  trainerRun?: boolean;
   id: string;
   name: string;
   status: 'in_progress' | 'completed';

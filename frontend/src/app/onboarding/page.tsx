@@ -126,12 +126,12 @@ export default function OnboardingPage() {
 }
 
 function Wizard() {
-  const { me, refresh } = useAuth();
+  const { me, refresh, acting } = useAuth();
   const router = useRouter();
   // A trainer controls this user's setup.
   useEffect(() => {
-    if (me?.trainer && me.profile) router.replace('/dashboard');
-  }, [me, router]);
+    if (me?.trainingNow && !acting && me.profile) router.replace('/dashboard');
+  }, [me, acting, router]);
   const editing = !!me?.profile;
   const equipmentQuery = useFetch<EquipmentItem[]>('/equipment');
 

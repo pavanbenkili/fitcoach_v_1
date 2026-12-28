@@ -43,7 +43,7 @@ export function TrainerLink() {
       {trainer ? (
         <>
           <p className="mt-1 text-sm text-muted">
-            <span className="font-semibold text-ink">{trainer.name}</span> controls your training. You can view it only.
+            <span className="font-semibold text-ink">{trainer.name}</span> is your trainer. While they run your workout, you can view only.
           </p>
           {asking ? (
             <div className="mt-3 flex flex-wrap items-center gap-2">

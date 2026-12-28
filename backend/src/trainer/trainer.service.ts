@@ -85,13 +85,16 @@ export class TrainerService {
     const trainee = await this.mine(trainerId, traineeId);
     if (dto.action === 'start') {
       if (!dto.planDayId) throw new BadRequestException('Pick a workout day');
-      await this.workouts.start(traineeId, dto.planDayId, 'normal');
+      const started = await this.workouts.start(traineeId, dto.planDayId, 'normal');
+      await this.sessions.update(started.id, { trainerRun: true });
       return this.summary(trainee);
     }
 
     const session = await this.workouts.active(traineeId);
     if (!session) throw new BadRequestException('No workout is running for this user');
     const timer = session.timer;
+    // Any control from the trainer means they are now running this workout.
+    if (dto.action !== 'discard') await this.sessions.update(session.id, { trainerRun: true });
 
     switch (dto.action) {
       case 'startSet': {
@@ -152,7 +155,7 @@ export class TrainerService {
 
   private async unlink(user: User, actorId: string, trainerId: string) {
     await this.users.update(user.id, { trainerId: null });
-    await this.sessions.update({ userId: user.id, status: 'in_progress' }, { timer: '' });
+    await this.sessions.update({ userId: user.id, status: 'in_progress' }, { timer: '', trainerRun: false });
     await this.activity.write({
       action: 'trainer_unlink',
       actorUserId: actorId,
