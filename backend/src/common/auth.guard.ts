@@ -18,6 +18,10 @@ export interface AuthUser {
   isActive: boolean;
 }
 
+/** API areas that hold a person's training. A linked trainer owns changes to these. */
+const TRAINING = ['profile', 'plans', 'workouts', 'exercises', 'agent'];
+const TRAINER_MAY_OPEN = ['profile', 'plans', 'workouts', 'exercises', 'progress'];
+
 /** Reads "Authorization: Bearer <token>", verifies it, and attaches req.user. */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -44,6 +48,25 @@ export class AuthGuard implements CanActivate {
         isAdmin: !!user.isAdmin,
         isActive: !!user.isActive,
       } satisfies AuthUser;
+
+      // Express matches paths without regard to case, so compare in lower case.
+      const path = String(req.path).toLowerCase().replace(/\/+$/, '');
+      const area = path.split('/')[1] ?? '';
+      const reading = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
+      const traineeId = req.headers['x-trainee-id'];
+      if (traineeId) {
+        // A trainer working on one of their own users: the request then runs as that user.
+        const trainee = user.isTrainer
+          ? await this.users.findOneBy({ id: String(traineeId), trainerId: user.id })
+          : null;
+        if (!trainee) throw new ForbiddenException('This user is not training under you');
+        if (!TRAINER_MAY_OPEN.includes(area) && !(path === '/me' && reading)) {
+          throw new ForbiddenException('A trainer cannot do this for a user');
+        }
+        req.user = { id: trainee.id, email: trainee.email, isAdmin: false, isActive: true } satisfies AuthUser;
+      } else if (user.trainerId && !reading && TRAINING.includes(area)) {
+        throw new ForbiddenException('Your trainer controls your training. You can view it only.');
+      }
       return true;
     } catch (e) {
       if (e instanceof ForbiddenException) throw e;

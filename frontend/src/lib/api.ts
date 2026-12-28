@@ -1,5 +1,7 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
+import { ACTING_PATHS, actingStore } from './acting';
+
 const TOKEN_KEY = 'fitcoach_token';
 
 // The token lives in localStorage to keep this starter simple.
@@ -41,6 +43,7 @@ interface Options {
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const token = tokenStore.get();
+  const acting = ACTING_PATHS.test(path) ? actingStore.get() : null;
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -48,6 +51,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(acting ? { 'X-Trainee-Id': acting.id } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       cache: 'no-store',

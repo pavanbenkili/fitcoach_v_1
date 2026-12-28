@@ -10,6 +10,7 @@ export interface User {
   palette?: string;
   font?: string;
   isAdmin?: boolean;
+  isTrainer?: boolean;
   isActive?: boolean;
 }
 
@@ -43,6 +44,8 @@ export interface Me {
   user: User;
   profile: Profile | null;
   equipment: string[];
+  /** Set while a trainer controls this user's training. */
+  trainer?: { id: string; name: string } | null;
 }
 
 export interface EquipmentItem {
@@ -132,7 +135,26 @@ export interface SessionExercise {
 
 export type WorkoutMode = 'auto' | 'normal';
 
+export interface SessionTimer {
+  kind: 'work' | 'rest';
+  setId: string;
+  durationSec: number;
+  elapsed: number;
+  paused: boolean;
+}
+
+export interface Trainee {
+  id: string;
+  name: string;
+  email: string;
+  hasProfile: boolean;
+  days: { id: string; name: string; weekday: number }[];
+  session: Session | null;
+}
+
 export interface Session {
+  /** The trainer's countdown, when a trainer runs the workout. */
+  timer?: SessionTimer | null;
   id: string;
   name: string;
   status: 'in_progress' | 'completed';

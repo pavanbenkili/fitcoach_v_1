@@ -7,9 +7,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { CircularRepPicker, PickerHost, type PickerUnit } from '@/components/CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from '@/components/ExerciseHowToSheet';
+import { TraineeLive } from '@/components/TraineeLive';
 import { PHASE_RGB, PhaseRing, type Phase } from '@/components/PhaseRing';
 import { Button, Notice, ProgressBar, Sheet, Spinner, Stat, Surface } from '@/components/ui';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { clock, formatKg, unitFor } from '@/lib/format';
 import { haptic } from '@/lib/haptics';
@@ -121,9 +123,22 @@ function elapsedLabel(startedAt: string, at: string | null): string {
 export default function WorkoutPage() {
   return (
     <Suspense fallback={null}>
-      <WorkoutScreen />
+      <WorkoutRoute />
     </Suspense>
   );
+}
+
+/** Who is in control decides what this address shows. */
+function WorkoutRoute() {
+  const { me, loading, acting } = useAuth();
+  const router = useRouter();
+  const id = useSearchParams().get('id') ?? '';
+  useEffect(() => {
+    if (acting) router.replace('/trainer');
+  }, [acting, router]);
+  if (loading || acting) return null;
+  if (me?.trainer) return <TraineeLive id={id} trainer={me.trainer.name} />;
+  return <WorkoutScreen />;
 }
 
 function WorkoutScreen() {

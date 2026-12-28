@@ -7,6 +7,7 @@ import { ExercisesModule } from './exercises/exercises.module';
 import { PlansModule } from './plans/plans.module';
 import { ProfileModule } from './profile/profile.module';
 import { ProgressModule } from './progress/progress.module';
+import { TrainerModule } from './trainer/trainer.module';
 import { WorkoutsModule } from './workouts/workouts.module';
 
 @Controller()
@@ -28,6 +29,7 @@ class HealthController {
     WorkoutsModule,
     ProgressModule,
     AgentModule,
+    TrainerModule,
   ],
   controllers: [HealthController],
 })

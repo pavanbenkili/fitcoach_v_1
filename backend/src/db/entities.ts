@@ -24,6 +24,13 @@ export class User {
   @Column({ type: 'boolean', default: false }) isAdmin: boolean;
   /** Non-admin signups stay inactive until an admin activates them. */
   @Column({ type: 'boolean', default: false }) isActive: boolean;
+  /** Set by an admin: may link users with their 6-digit code and run their training. */
+  @Column({ type: 'boolean', default: false }) isTrainer: boolean;
+  /** The trainer who controls this user's training. While set, the user can only view it. */
+  @Index() @Column({ type: 'varchar', nullable: true }) trainerId: string | null;
+  /** One-time code the user gives to a trainer. */
+  @Column({ type: 'varchar', nullable: true }) linkCode: string | null;
+  @Column({ type: DATE_TYPE, nullable: true }) linkCodeExpiresAt: Date | null;
   @CreateDateColumn() createdAt: Date;
 }
 
@@ -170,6 +177,8 @@ export class WorkoutSession {
   @Column({ type: DATE_TYPE }) startedAt: Date;
   @Column({ type: DATE_TYPE, nullable: true }) completedAt: Date | null;
   @Column({ type: 'text', default: '' }) notes: string;
+  /** JSON of the trainer's work/rest countdown; empty when nothing is running. */
+  @Column({ type: 'text', default: '' }) timer: string;
   @OneToMany(() => SetLog, (s) => s.session, { cascade: ['insert'] }) sets: SetLog[];
 }
 

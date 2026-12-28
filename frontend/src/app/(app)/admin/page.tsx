@@ -2,6 +2,7 @@
 
 import {
   Activity,
+  Dumbbell,
   KeyRound,
   RefreshCw,
   Shield,
@@ -96,7 +97,7 @@ export default function AdminPage() {
     );
   }
 
-  async function patchUser(id: string, body: { isActive?: boolean; isAdmin?: boolean }) {
+  async function patchUser(id: string, body: { isActive?: boolean; isAdmin?: boolean; isTrainer?: boolean }) {
     setBusyId(id);
     setErr(null);
     try {
@@ -215,6 +216,11 @@ export default function AdminPage() {
                         >
                           {u.isActive ? 'Active' : 'Inactive'}
                         </span>
+                        {u.isTrainer && (
+                          <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-semibold text-black">
+                            Trainer
+                          </span>
+                        )}
                         {u.isAdmin && (
                           <span className="rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold text-muted">
                             Admin
@@ -239,6 +245,14 @@ export default function AdminPage() {
                         onClick={() => void patchUser(u.id, { isAdmin: !u.isAdmin })}
                       >
                         {u.isAdmin ? <ShieldOff className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
+                      </IconAction>
+                      <IconAction
+                        label={u.isTrainer ? 'Remove trainer access' : 'Give trainer access'}
+                        busy={busy}
+                        tone={u.isTrainer ? 'primary' : 'default'}
+                        onClick={() => void patchUser(u.id, { isTrainer: !u.isTrainer })}
+                      >
+                        <Dumbbell className="h-4 w-4" />
                       </IconAction>
                       <IconAction
                         label="Reset password"

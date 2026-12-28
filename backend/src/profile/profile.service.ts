@@ -43,9 +43,12 @@ export class ProfileService {
     const profile = await this.profiles.findOneBy({ userId });
     const equipment = await this.userEquipment.findBy({ userId });
     const theme = parseThemeStored(user.theme);
+    const trainer = user.trainerId ? await this.users.findOneBy({ id: user.trainerId }) : null;
     return {
+      trainer: trainer ? { id: trainer.id, name: trainer.name } : null,
       user: {
         id: user.id,
+        isTrainer: !!user.isTrainer,
         email: user.email,
         name: user.name,
         theme: packTheme(theme.mode, theme.palette, theme.font),

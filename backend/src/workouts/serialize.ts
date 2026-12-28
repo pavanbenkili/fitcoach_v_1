@@ -26,6 +26,25 @@ export function durationMinutes(s: WorkoutSession): number | null {
   return Math.max(1, Math.round(sec / 60));
 }
 
+export interface StoredTimer {
+  kind: 'work' | 'rest';
+  setId: string;
+  durationSec: number;
+  /** Seconds already run when saved. */
+  elapsed: number;
+  paused: boolean;
+  /** Server clock (ms) when saved. */
+  at: number;
+}
+
+export function readTimer(s: WorkoutSession): StoredTimer | null {
+  if (!s.timer || s.status !== 'in_progress') return null;
+  const t: StoredTimer = JSON.parse(s.timer);
+  // Elapsed time is worked out on the server, so wrong phone clocks do not matter.
+  const elapsed = t.paused ? t.elapsed : t.elapsed + (Date.now() - t.at) / 1000;
+  return { ...t, elapsed: Math.max(0, elapsed) };
+}
+
 export function serializeSession(s: WorkoutSession) {
   const sets = [...s.sets].sort((a, b) => a.exerciseOrder - b.exerciseOrder || a.setNumber - b.setNumber);
   const groups = new Map<number, any>();
@@ -60,6 +79,7 @@ export function serializeSession(s: WorkoutSession) {
     durationMin: durationMinutes(s),
     durationSec: durationSeconds(s),
     notes: s.notes,
+    timer: readTimer(s),
     exercises: [...groups.values()],
     totals: sessionTotals(sets),
   };

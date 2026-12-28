@@ -1,6 +1,6 @@
 'use client';
 
-import { CalendarDays, Dumbbell, House, Shield, TrendingUp, User } from 'lucide-react';
+import { CalendarDays, Dumbbell, House, Shield, TrendingUp, User, Users } from 'lucide-react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { haptic } from '@/lib/haptics';
 import { Logo } from './Logo';
+import { TrainingBanner } from './TrainingBanner';
 import { PageFade } from './PageFade';
 import { SignOutButton } from './SignOutButton';
 import { ThemeToggle } from './ThemeToggle';
@@ -26,11 +27,16 @@ const BUBBLE_SPRING = { type: 'spring', stiffness: 480, damping: 36, mass: 0.8 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { me } = useAuth();
+  const { me, acting } = useAuth();
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
-  const nav = me?.user.isAdmin
-    ? [...BASE_NAV.slice(0, -1), { href: '/admin', label: 'Admin', icon: Shield }, BASE_NAV[BASE_NAV.length - 1]]
-    : BASE_NAV;
+  const extra = [
+    ...(me?.user.isTrainer ? [{ href: '/trainer', label: 'Trainer', icon: Users }] : []),
+    ...(me?.user.isAdmin ? [{ href: '/admin', label: 'Admin', icon: Shield }] : []),
+  ];
+  // While editing a user, show only their training pages and the way back.
+  const nav = acting
+    ? [...BASE_NAV.filter((n) => ['/plan', '/exercises', '/progress'].includes(n.href)), { href: '/trainer', label: 'Trainer', icon: Users }]
+    : [...BASE_NAV.slice(0, -1), ...extra, BASE_NAV[BASE_NAV.length - 1]];
   const current = nav.findIndex((n) => isActive(n.href));
 
   /** Tabs to the right slide in from the right, tabs to the left from the left — like a native tab pager. */
@@ -88,6 +94,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <Logo />
           </Link>
+          {(me?.user.isTrainer || acting) && (
+            <span className="mr-auto self-center rounded-full bg-amber-400 px-2.5 py-1 text-[11px] font-bold tracking-wider text-black">
+              TRAINER
+            </span>
+          )}
           <div className="flex items-center gap-1">
             <ThemeToggle compact />
             <SignOutButton />
@@ -95,6 +106,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
+          <TrainingBanner />
           <PageFade>{children}</PageFade>
         </main>
       </div>
@@ -108,7 +120,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <ul
           className={cn(
             'glass pointer-events-auto mx-auto grid max-w-md gap-1 rounded-[26px] p-1.5',
-            nav.length >= 6 ? 'grid-cols-6' : 'grid-cols-5',
+            nav.length >= 7 ? 'grid-cols-7' : nav.length === 6 ? 'grid-cols-6' : nav.length === 4 ? 'grid-cols-4' : 'grid-cols-5',
           )}
         >
           {nav.map(({ href, label, icon: Icon }, i) => {
