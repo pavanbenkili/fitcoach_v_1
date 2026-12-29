@@ -182,6 +182,16 @@ export class TrainerService {
 }
 
 const all = (s: ActiveSession) => s.exercises.flatMap((ex: any) => ex.sets.map((set: any) => ({ ex, set })));
-const next = (s: ActiveSession) => all(s).find((x) => !x.set.completed);
+/** The next set after the one done last, so jumping to another exercise stays there. */
+const next = (s: ActiveSession) => {
+  const sets = all(s);
+  let last = -1;
+  let when = 0;
+  sets.forEach((x, i) => {
+    const t = x.set.completedAt ? new Date(x.set.completedAt).getTime() : 0;
+    if (t > when) [last, when] = [i, t];
+  });
+  return [...sets.slice(last + 1), ...sets.slice(0, last + 1)].find((x) => !x.set.completed);
+};
 const find = (s: ActiveSession, setId?: string) => (setId ? all(s).find((x) => x.set.id === setId) : undefined);
 

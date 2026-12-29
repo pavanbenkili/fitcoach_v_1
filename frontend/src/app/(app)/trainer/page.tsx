@@ -11,6 +11,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { localWeekday, unitFor, WEEKDAYS_SHORT } from '@/lib/format';
+import { useLive } from '@/lib/live';
+import { initials, personColor } from '@/lib/people';
 import type { Session, Trainee } from '@/lib/types';
 
 type Row = Trainee & { receivedAt: number };
@@ -45,9 +47,9 @@ export default function TrainerPage() {
   useEffect(() => {
     if (!isTrainer) return;
     void load();
-    const id = window.setInterval(() => void load(), 2000);
-    return () => window.clearInterval(id);
   }, [isTrainer, load]);
+  // Reload only when the server says something changed.
+  useLive(() => void load(), isTrainer);
 
   // While editing a user, `me` is that user; wait for the trainer's own account to come back.
   if (!isTrainer) return acting ? <Spinner /> : <Notice>Trainer access required. Ask an admin to give it to you.</Notice>;
@@ -93,26 +95,46 @@ export default function TrainerPage() {
         <Notice tone="info">No users yet. Ask a user to open You → Trainer → Get 6-digit code.</Notice>
       ) : (
         <>
-        <div className="sticky top-14 z-20 flex gap-2 overflow-x-auto py-1">
-          {[{ id: 'all', name: 'All users', session: null }, ...rows].map((r) => (
+        <div className="sticky top-14 z-20 flex gap-2 overflow-x-auto bg-bg/90 py-2 backdrop-blur">
+          <button
+            type="button"
+            aria-pressed={selected === 'all'}
+            aria-label="Show All users"
+            onClick={() => show('all')}
+            className={cn('shrink-0 rounded-2xl px-4 text-sm font-semibold shadow-elev-1', selected === 'all' ? 'bg-primary text-on-primary' : 'bg-soft')}
+          >
+            All
+          </button>
+          {rows.map((r, i) => (
             <button
               key={r.id}
               type="button"
               aria-pressed={selected === r.id}
               aria-label={`Show ${r.name}`}
               onClick={() => show(r.id)}
-              className={cn('flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold shadow-elev-1', selected === r.id ? 'bg-primary text-on-primary' : 'bg-soft')}
+              className={cn('flex shrink-0 items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 text-left shadow-elev-1', selected !== r.id && 'bg-soft')}
+              style={{ borderColor: personColor(i), ...(selected === r.id ? { backgroundColor: personColor(i), color: '#fff' } : {}) }}
             >
-              {r.session && <span className={cn('h-2 w-2 rounded-full', r.session.timer?.kind === 'rest' ? 'bg-sky-400' : 'bg-emerald-400')} aria-hidden />}
-              {r.name}
+              <span
+                className="grid h-9 w-9 place-items-center rounded-full text-sm font-bold text-white ring-2 ring-white/70"
+                style={{ backgroundColor: personColor(i) }}
+                aria-hidden
+              >
+                {initials(r.name)}
+              </span>
+              <span>
+                <span className="block text-sm font-bold leading-tight">{r.name}</span>
+                <span className="block text-[11px] leading-tight opacity-80">{statusOf(r.session)}</span>
+              </span>
             </button>
           ))}
         </div>
         <div className={cn('grid gap-4', selected === 'all' && 'md:grid-cols-2')}>
-          {rows.map((t) => (
+          {rows.map((t, i) => (
             <div key={t.id} hidden={selected !== 'all' && selected !== t.id}>
             <TraineeCard
               trainee={t}
+              color={personColor(i)}
               onChanged={(next) => {
                 version.current++;
                 setRows((all) =>
@@ -133,12 +155,21 @@ export default function TrainerPage() {
   );
 }
 
+function statusOf(s: Session | null) {
+  if (!s) return 'Not training';
+  if (!s.trainerRun) return 'Training alone';
+  if (s.timer?.paused) return 'Paused';
+  return s.timer?.kind === 'rest' ? 'Resting' : s.timer ? 'Working' : 'Ready';
+}
+
 function TraineeCard({
+  color,
   trainee,
   onChanged,
   onSending,
   onStale,
 }: {
+  color: string;
   trainee: Row;
   onChanged: (next: Trainee | null) => void;
   onSending: () => void;
@@ -196,20 +227,24 @@ function TraineeCard({
     void run(() => api<Trainee>(`/trainer/trainees/${trainee.id}/action`, { body: { action, ...extra } }));
 
   return (
-    <Surface className="space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold">{trainee.name}</h2>
-          <p className="truncate text-xs text-muted">{trainee.email}</p>
+    <Surface className="space-y-3 overflow-hidden !pt-0" style={{ border: `3px solid ${color}` }}>
+      {/* Coloured name bar: always clear whose controls these are. */}
+      <div className="-mx-3.5 flex items-center gap-3 px-3.5 py-3 text-white sm:-mx-5 sm:px-5" style={{ backgroundColor: color }}>
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-base font-bold" style={{ color }} aria-hidden>
+          {initials(trainee.name)}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate text-xl font-bold leading-tight">{trainee.name}</h2>
+          <p className="truncate text-xs opacity-85">{statusOf(s)} · {trainee.email}</p>
         </div>
-        <Button
-          size="sm"
-          variant="secondary"
+        <button
+          type="button"
           disabled={!trainee.hasProfile}
           onClick={() => void startActing({ id: trainee.id, name: trainee.name }).then(() => router.push('/plan'))}
+          className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/50 disabled:opacity-40"
         >
           Plan & progress
-        </Button>
+        </button>
       </div>
 
       {!s ? (
@@ -315,7 +350,16 @@ function TraineeCard({
           <Button variant="secondary" size="sm" className="w-full" onClick={() => setEditing((v) => !v)}>
             {editing ? 'Hide sets' : 'Edit all sets'}
           </Button>
-          {editing && <SetEditor session={s} traineeId={trainee.id} send={send} />}
+          {editing && (
+            <SetEditor
+              session={s}
+              traineeId={trainee.id}
+              send={send}
+              workingId={hit?.set.id}
+              onDone={(setId) => act('doneSet', { setId })}
+              onMove={(setId) => act('startSet', { setId })}
+            />
+          )}
           <div className="flex justify-between text-xs font-semibold">
             <button type="button" className="text-primary" disabled={busy || !s.totals.setsDone} onClick={() => act('finish')}>
               Finish workout

@@ -2,9 +2,10 @@
 
 import { ArrowLeft, Check, Eye } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { unitFor } from '@/lib/format';
+import { useLive } from '@/lib/live';
 import type { Session } from '@/lib/types';
 import { LiveTimer } from './LiveSession';
 import { Notice, Spinner, Surface } from './ui';
@@ -14,31 +15,20 @@ export function TraineeLive({ id, trainer }: { id: string; trainer: string }) {
   const [data, setData] = useState<{ session: Session; at: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    let timeout = 0;
-    const load = async () => {
-      try {
-        const session = await api<Session>(`/workouts/${id}`);
-        if (alive) {
-          setData({ session, at: Date.now() });
-          setError(null);
-        }
-      } catch (e) {
-        const status = (e as { status?: number }).status;
-        if (alive) {
-          if (status === 404) setData(null);
-          setError(status === 404 ? 'This workout was cancelled.' : (e as Error).message);
-        }
-      }
-      if (alive) timeout = window.setTimeout(load, 2000);
-    };
-    void load();
-    return () => {
-      alive = false;
-      window.clearTimeout(timeout);
-    };
+  const load = useCallback(async () => {
+    try {
+      const session = await api<Session>(`/workouts/${id}`);
+      setData({ session, at: Date.now() });
+      setError(null);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 404) setData(null);
+      setError(status === 404 ? 'This workout was cancelled.' : (e as Error).message);
+    }
   }, [id]);
+
+  useEffect(() => void load(), [load]);
+  useLive(() => void load());
 
   const session = data?.session;
   return (

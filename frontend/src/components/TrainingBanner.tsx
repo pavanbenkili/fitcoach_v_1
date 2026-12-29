@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
+import { personColor } from '@/lib/people';
 import type { Trainee } from '@/lib/types';
 import { Button } from './ui';
 
@@ -21,23 +22,25 @@ export function TrainingBanner() {
   }, [acting]);
 
   if (acting) {
+    const color = personColor(people.findIndex((p) => p.id === acting.id));
     return (
-      <div className="mb-3 space-y-2 rounded-2xl bg-amber-400/20 px-3 py-2 ring-1 ring-amber-400/50">
+      <div className="mb-3 space-y-2 rounded-2xl border-2 bg-soft px-3 py-2" style={{ borderColor: color }}>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold">Editing {acting.name}’s training</p>
+          <p className="text-sm font-bold" style={{ color }}>Editing {acting.name}’s training</p>
           <Button size="sm" variant="secondary" onClick={() => void stopActing().then(() => router.push('/trainer'))}>
             Done
           </Button>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1">
-          {people.filter((p) => p.hasProfile).map((p) => (
+          {people.map((p, i) => p.hasProfile && (
             <button
               key={p.id}
               type="button"
               aria-pressed={p.id === acting.id}
               aria-label={`Switch to ${p.name}`}
               onClick={() => void startActing({ id: p.id, name: p.name })}
-              className={cn('shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold', p.id === acting.id ? 'bg-amber-400 text-black' : 'bg-soft')}
+              className={cn('shrink-0 rounded-full border-2 px-3 py-1.5 text-xs font-semibold', p.id !== acting.id && 'bg-bg')}
+              style={{ borderColor: personColor(i), ...(p.id === acting.id ? { backgroundColor: personColor(i), color: '#fff' } : {}) }}
             >
               {p.name}
             </button>

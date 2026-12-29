@@ -92,10 +92,12 @@ export function Surface({
   className,
   children,
   tilt = false,
+  style,
 }: {
   className?: string;
   children: ReactNode;
   tilt?: boolean;
+  style?: React.CSSProperties;
 }) {
   const base = cn(
     'surface-3d relative rounded-[22px] p-3.5 transition-[background-color,box-shadow,opacity] duration-300 ease-out sm:rounded-[28px] sm:p-5',

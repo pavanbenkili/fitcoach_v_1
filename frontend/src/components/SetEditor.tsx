@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Plus, Trash2 } from 'lucide-react';
+import { Check, Play, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '@/lib/api';
 import { unitFor } from '@/lib/format';
@@ -10,7 +10,22 @@ import { CircularRepPicker, PickerHost } from './CircularRepPicker';
 export type Send = (path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) => void;
 
 /** Every set of a running workout, editable by the trainer. Each change is saved as it is made. */
-export function SetEditor({ session, traineeId, send }: { session: Session; traineeId: string; send: Send }) {
+export function SetEditor({
+  session,
+  traineeId,
+  send,
+  workingId,
+  onDone,
+  onMove,
+}: {
+  session: Session;
+  traineeId: string;
+  send: Send;
+  /** The only set that can be ticked. */
+  workingId?: string;
+  onDone: (setId: string) => void;
+  onMove: (setId: string) => void;
+}) {
   const [list, setList] = useState<Exercise[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const base = `/workouts/${session.id}`;
@@ -19,7 +34,7 @@ export function SetEditor({ session, traineeId, send }: { session: Session; trai
   return (
     <div className="space-y-3">
       {session.exercises.map((ex) => (
-        <ExerciseEditor key={ex.exercise.id} ex={ex} base={base} send={send} />
+        <ExerciseEditor key={ex.exercise.id} ex={ex} base={base} send={send} workingId={workingId} onDone={onDone} onMove={onMove} />
       ))}
       {list ? (
         <select
@@ -54,7 +69,21 @@ export function SetEditor({ session, traineeId, send }: { session: Session; trai
   );
 }
 
-function ExerciseEditor({ ex, base, send }: { ex: SessionExercise; base: string; send: Send }) {
+function ExerciseEditor({
+  ex,
+  base,
+  send,
+  workingId,
+  onDone,
+  onMove,
+}: {
+  ex: SessionExercise;
+  base: string;
+  send: Send;
+  workingId?: string;
+  onDone: (setId: string) => void;
+  onMove: (setId: string) => void;
+}) {
   const { factor, unit } = unitFor(ex.exercise);
   const max = unit === 'sec' ? 300 : unit === 'min' ? 45 : 50;
   const step = unit === 'reps' ? 1 : 5;
@@ -126,15 +155,34 @@ function ExerciseEditor({ ex, base, send }: { ex: SessionExercise; base: string;
                 step={step}
               />
             </label>
-            <button
-              type="button"
-              aria-label={`${s.completed ? 'Undo' : 'Complete'} ${name} set ${s.setNumber}`}
-              aria-pressed={s.completed}
-              onClick={() => send(`${base}/sets/${s.id}`, 'PATCH', { completed: !s.completed })}
-              className={`mb-1 ml-auto grid h-9 w-9 place-items-center rounded-full ${s.completed ? 'bg-emerald-500 text-black' : 'bg-soft'}`}
-            >
-              <Check className="h-4 w-4" />
-            </button>
+            {s.completed ? (
+              <button
+                type="button"
+                aria-label={`Undo ${name} set ${s.setNumber}`}
+                onClick={() => send(`${base}/sets/${s.id}`, 'PATCH', { completed: false })}
+                className="mb-3 ml-auto text-[11px] font-semibold text-emerald-600 underline"
+              >
+                Done · Undo
+              </button>
+            ) : s.id === workingId ? (
+              <button
+                type="button"
+                aria-label={`Complete ${name} set ${s.setNumber}`}
+                onClick={() => onDone(s.id)}
+                className="mb-1 ml-auto grid h-9 w-9 place-items-center rounded-full bg-emerald-500 text-black"
+              >
+                <Check className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Move to ${name} set ${s.setNumber}`}
+                onClick={() => onMove(s.id)}
+                className="mb-1 ml-auto grid h-9 w-9 place-items-center rounded-full bg-soft"
+              >
+                <Play className="h-4 w-4" />
+              </button>
+            )}
             <button
               type="button"
               aria-label={`Remove ${name} set ${s.setNumber}`}

@@ -285,14 +285,30 @@ function WorkoutScreen() {
     [session, draftOf, setData, findNextIncomplete, startWork],
   );
 
-  // Kick off / resume auto guide on first incomplete set.
+  /** Where to carry on: after the set done last, so moving to another exercise stays there. */
+  const resumeFrom = useCallback(
+    (sess: Session) => {
+      const done = flatQueue(sess).filter((q) => q.set.completed && q.set.completedAt);
+      done.sort((a, b) => new Date(a.set.completedAt!).getTime() - new Date(b.set.completedAt!).getTime());
+      return findNextIncomplete(sess, done[done.length - 1]?.set.id);
+    },
+    [findNextIncomplete],
+  );
+
+  // A set timer whose set is already done (or gone) would leave "Done set" doing nothing.
+  useEffect(() => {
+    if (!session || guide?.kind !== 'work' || autoBusy.current) return;
+    if (!flatQueue(session).some((q) => q.set.id === guide.setId && !q.set.completed)) setGuide(null);
+  }, [session, guide]);
+
+  // Kick off / resume auto guide where the workout was left.
   useEffect(() => {
     if (!session || session.status !== 'in_progress' || session.mode !== 'auto') return;
     if (guideRef.current) return;
     if (autoBusy.current) return;
-    const next = findNextIncomplete(session);
+    const next = resumeFrom(session);
     if (next) startWork(next.ex, next.set);
-  }, [session, findNextIncomplete, startWork]);
+  }, [session, resumeFrom, startWork]);
 
   // Advance when work/rest timer hits 100% (once per phase).
   useEffect(() => {
@@ -623,9 +639,11 @@ function WorkoutScreen() {
   const fill = guideProgress(guide, now);
   const left = guideLeft(guide, now);
   const overall = setsTotal ? (setsDone / setsTotal) * 100 : 0;
-  const upNext = guide ? null : findNextIncomplete(session);
+  const upNext = guide ? null : resumeFrom(session);
   const current = activePair ?? upNext;
   const phase: Phase = guide ? guide.kind : upNext ? 'idle' : 'done';
+  /** The one set that can be ticked in the log: the one being worked on, or next after a rest. */
+  const workingId = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId)?.set.id : current?.set.id;
   const urgent = !!guide && !paused && left > 0 && left <= 3;
   const timeUp = guide?.kind === 'work' && left === 0;
   const nextAfterRest = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId) : null;
@@ -998,20 +1016,37 @@ function WorkoutScreen() {
                                   aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
                                 />
-                                <button
-                                  type="button"
-                                  onClick={() => toggleSet(ex, s)}
-                                  disabled={busySet === s.id}
-                                  aria-pressed={locked}
-                                  aria-label={locked ? `Undo set ${s.setNumber}` : `Complete set ${s.setNumber}`}
-                                  className={cn(
-                                    'pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full',
-                                    locked ? 'btn-tint text-black' : 'bg-white/[0.04] text-zinc-500 ring-1 ring-white/15 hover:text-zinc-200',
-                                  )}
-                                  style={locked ? ({ '--tint': PHASE_RGB.work.a } as CSSProperties) : undefined}
-                                >
-                                  {busySet === s.id ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" aria-hidden />}
-                                </button>
+                                {s.id === workingId && !locked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleSet(ex, s)}
+                                    disabled={busySet === s.id}
+                                    aria-label={`Complete set ${s.setNumber}`}
+                                    className="btn-tint pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-black"
+                                    style={{ '--tint': PHASE_RGB.work.a } as CSSProperties}
+                                  >
+                                    {busySet === s.id ? <Spinner className="h-4 w-4 text-black" /> : <Check className="h-4 w-4" aria-hidden />}
+                                  </button>
+                                ) : locked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleSet(ex, s)}
+                                    disabled={busySet === s.id}
+                                    aria-label={`Undo set ${s.setNumber}`}
+                                    className="ml-auto h-10 shrink-0 px-1 text-[11px] font-semibold text-zinc-500 underline"
+                                  >
+                                    Undo
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => startWork(ex, s)}
+                                    aria-label={`Move to ${ex.exercise.name} set ${s.setNumber}`}
+                                    className="pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.04] text-zinc-400 ring-1 ring-white/15"
+                                  >
+                                    <Play className="h-4 w-4" aria-hidden />
+                                  </button>
+                                )}
                               </div>
                             </div>
                             {locked && s.restSeconds != null && (

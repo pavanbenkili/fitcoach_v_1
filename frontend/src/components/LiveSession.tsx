@@ -7,11 +7,23 @@ import type { Session, SessionExercise, SetEntry } from '@/lib/types';
 
 export const allSets = (s: Session) => s.exercises.flatMap((ex) => ex.sets.map((set) => ({ ex, set })));
 
+/** The next set after the one done last, so jumping to another exercise stays there. */
+export function nextSet(s: Session) {
+  const sets = allSets(s);
+  let last = -1;
+  let when = 0;
+  sets.forEach((x, i) => {
+    const t = x.set.completedAt ? new Date(x.set.completedAt).getTime() : 0;
+    if (t > when) [last, when] = [i, t];
+  });
+  return [...sets.slice(last + 1), ...sets.slice(0, last + 1)].find((x) => !x.set.completed) ?? null;
+}
+
 /** The set the timer is on; after a rest has started, the one coming next. */
 export function currentSet(s: Session): { ex: SessionExercise; set: SetEntry } | null {
   const sets = allSets(s);
   const timed = s.timer?.kind === 'work' ? sets.find((x) => x.set.id === s.timer!.setId) : undefined;
-  return timed ?? sets.find((x) => !x.set.completed) ?? null;
+  return timed ?? nextSet(s);
 }
 
 /** `receivedAt` is when the session arrived, so the clock runs smoothly between refreshes. */

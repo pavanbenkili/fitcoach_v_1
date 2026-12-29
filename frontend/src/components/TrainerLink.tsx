@@ -1,9 +1,10 @@
 'use client';
 
 import { UserRoundCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useLive } from '@/lib/live';
 import { Button, Notice, Surface } from './ui';
 
 /** On the profile page: give a trainer your code, or leave your trainer. */
@@ -16,11 +17,7 @@ export function TrainerLink() {
   const trainer = me?.trainer;
 
   // While a code is on screen, watch for the trainer joining.
-  useEffect(() => {
-    if (!code || trainer) return;
-    const id = window.setInterval(() => void refresh(), 3000);
-    return () => window.clearInterval(id);
-  }, [code, trainer, refresh]);
+  useLive(() => void refresh(), !!code && !trainer);
 
   if (me?.user.isTrainer) return null;
 

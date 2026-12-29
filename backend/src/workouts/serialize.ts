@@ -68,6 +68,9 @@ export function serializeSession(s: WorkoutSession) {
       restSeconds: set.restSeconds,
     });
   }
+  // A set timer left on a set that is already done (or removed) would block the controls.
+  let timer = readTimer(s);
+  if (timer?.kind === 'work' && !sets.some((x) => x.id === timer!.setId && !x.completed)) timer = null;
   return {
     id: s.id,
     name: s.name,
@@ -79,7 +82,7 @@ export function serializeSession(s: WorkoutSession) {
     durationMin: durationMinutes(s),
     durationSec: durationSeconds(s),
     notes: s.notes,
-    timer: readTimer(s),
+    timer,
     trainerRun: !!s.trainerRun,
     exercises: [...groups.values()],
     totals: sessionTotals(sets),
