@@ -7,7 +7,7 @@ import { api } from './api';
  * Loads a GET endpoint. Keeps previous data visible while refreshing so the UI
  * does not flash empty / jump when the path or reload changes.
  */
-export function useFetch<T>(path: string | null) {
+export function useFetch<T>(path: string | null, as?: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(path !== null);
@@ -16,7 +16,7 @@ export function useFetch<T>(path: string | null) {
     if (path === null) return;
     setLoading(true);
     try {
-      const next = await api<T>(path);
+      const next = await api<T>(path, { as });
       setData(next);
       setError(null);
     } catch (e) {
@@ -24,7 +24,7 @@ export function useFetch<T>(path: string | null) {
     } finally {
       setLoading(false);
     }
-  }, [path]);
+  }, [path, as]);
 
   useEffect(() => {
     load();

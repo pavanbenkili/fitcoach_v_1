@@ -1,58 +1,156 @@
 'use client';
 
-import { Check, Flag, Pause, Play, SkipForward } from 'lucide-react';
+import { Info, UserPlus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CircularRepPicker, PickerHost } from '@/components/CircularRepPicker';
-import { currentSet, LiveTimer } from '@/components/LiveSession';
-import { SetEditor, type Send } from '@/components/SetEditor';
-import { Button, Notice, PageTitle, Spinner, Surface } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { TraineeInfo } from '@/components/trainer/TraineeInfo';
+import { TraineeProgress } from '@/components/trainer/TraineeProgress';
+import { TraineeSchedule } from '@/components/trainer/TraineeSchedule';
+import { TraineeWorkout } from '@/components/trainer/TraineeWorkout';
+import { Button, Notice, Segmented, Sheet, Spinner } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
-import { localWeekday, unitFor, WEEKDAYS_SHORT } from '@/lib/format';
-import { useLive } from '@/lib/live';
 import { initials, personColor } from '@/lib/people';
-import type { Session, Trainee } from '@/lib/types';
+import { SHOWN_KEY, statusOf, useTrainees } from '@/lib/trainer';
 
-type Row = Trainee & { receivedAt: number };
+type Tab = 'workout' | 'schedule' | 'progress';
 
 export default function TrainerPage() {
+  const router = useRouter();
   const { me, acting } = useAuth();
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  /** Goes up on every change, so a slower, older refresh cannot overwrite it. */
-  const version = useRef(0);
   const isTrainer = !!me?.user.isTrainer;
-  const [shown, setShown] = useState('all');
-  useEffect(() => setShown(sessionStorage.getItem('fitcoach_shown') ?? 'all'), []);
-  const show = (id: string) => {
-    setShown(id);
-    sessionStorage.setItem('fitcoach_shown', id);
-  };
-  const selected = rows?.some((r) => r.id === shown) ? shown : 'all';
+  const { rows, err, load, touch, change } = useTrainees(isTrainer);
+  const [shown, setShown] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('workout');
+  const [sheet, setSheet] = useState<'add' | 'info' | null>(null);
 
-  const load = useCallback(async () => {
-    const seen = version.current;
-    try {
-      const list = await api<Trainee[]>('/trainer/trainees');
-      if (seen === version.current) setRows(list.map((t) => ({ ...t, receivedAt: Date.now() })));
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!isTrainer) return;
-    void load();
-  }, [isTrainer, load]);
-  // Reload only when the server says something changed.
-  useLive(() => void load(), isTrainer);
+  useEffect(() => setShown(sessionStorage.getItem(SHOWN_KEY)), []);
 
   // While editing a user, `me` is that user; wait for the trainer's own account to come back.
   if (!isTrainer) return acting ? <Spinner /> : <Notice>Trainer access required. Ask an admin to give it to you.</Notice>;
+
+  const index = Math.max(0, rows?.findIndex((r) => r.id === shown) ?? 0);
+  const trainee = rows?.[index];
+  const show = (id: string) => {
+    setShown(id);
+    sessionStorage.setItem(SHOWN_KEY, id);
+    // A workout you are running opens straight on the live screen.
+    if (rows?.find((r) => r.id === id)?.session?.trainerRun) router.push('/focus');
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Trainer</h1>
+        <button type="button" aria-label="Add user" onClick={() => setSheet('add')} className="pressable btn-3d-secondary grid h-10 w-10 place-items-center rounded-full">
+          <UserPlus className="h-4 w-4" aria-hidden />
+        </button>
+      </div>
+      {err && <Notice>{err}</Notice>}
+
+      {!rows ? (
+        !err && <Spinner />
+      ) : !trainee ? (
+        <div className="surface-3d rounded-[28px] p-8 text-center">
+          <p className="text-muted">No users yet. Ask a user to open You → Trainer → Get 6-digit code.</p>
+          <Button className="mt-4" onClick={() => setSheet('add')} icon={<UserPlus className="h-4 w-4" />}>
+            Add user
+          </Button>
+        </div>
+      ) : (
+        <>
+          {/* Users: swipe sideways and tap one. A dot marks who is training. */}
+          <div className="scrollbar-none -mx-3 flex gap-3 overflow-x-auto px-3 py-2">
+            {rows.map((r, i) => {
+              const picked = r.id === trainee.id;
+              return (
+                <button key={r.id} type="button" aria-pressed={picked} aria-label={`${r.name}, ${statusOf(r.session)}`} onClick={() => show(r.id)} className="w-16 shrink-0 text-center">
+                  <span
+                    className={cn('relative mx-auto grid h-14 w-14 place-items-center rounded-full text-base font-bold text-white transition', !picked && 'opacity-45')}
+                    style={{ backgroundColor: personColor(i), boxShadow: picked ? `0 0 0 3px rgb(var(--bg)), 0 0 0 5px ${personColor(i)}` : undefined }}
+                  >
+                    {initials(r.name)}
+                    {r.session && <span className="absolute bottom-0 right-0 h-3.5 w-3.5 rounded-full border-2 border-bg bg-emerald-500" aria-hidden />}
+                  </span>
+                  <span className={cn('mt-1.5 block truncate text-xs', picked ? 'font-semibold' : 'text-muted')}>{r.name.split(' ')[0]}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-xl font-semibold">{trainee.name}</h2>
+              <p className="text-xs text-muted">{statusOf(trainee.session)}</p>
+            </div>
+            <button type="button" aria-label={`About ${trainee.name}`} onClick={() => setSheet('info')} className="pressable grid h-10 w-10 shrink-0 place-items-center rounded-full bg-soft">
+              <Info className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+
+          <Segmented<Tab>
+            label="View"
+            value={tab}
+            onChange={setTab}
+            className="flex w-full"
+            options={[
+              { value: 'workout', label: 'Workout' },
+              { value: 'schedule', label: 'Schedule' },
+              { value: 'progress', label: 'Progress' },
+            ]}
+          />
+
+          {/* A new key per user, so nothing from one user carries over to the next. */}
+          <div key={trainee.id}>
+            {tab === 'workout' ? (
+              <TraineeWorkout
+                trainee={trainee}
+                onChanged={(next) => change(trainee.id, next)}
+                onSending={touch}
+                onStale={() => void load()}
+                onPlan={() => setTab('schedule')}
+              />
+            ) : !trainee.hasProfile ? (
+              <Notice tone="info">{trainee.name} has not finished their setup yet.</Notice>
+            ) : tab === 'schedule' ? (
+              <TraineeSchedule traineeId={trainee.id} onSaved={() => void load()} />
+            ) : (
+              <TraineeProgress traineeId={trainee.id} />
+            )}
+          </div>
+
+          {sheet === 'info' && (
+            <TraineeInfo
+              key={`info-${trainee.id}`}
+              trainee={trainee}
+              onClose={() => setSheet(null)}
+              onRemoved={() => {
+                setSheet(null);
+                change(trainee.id, null);
+              }}
+            />
+          )}
+        </>
+      )}
+
+      <AddUserSheet
+        open={sheet === 'add'}
+        onClose={() => setSheet(null)}
+        onAdded={async () => {
+          touch();
+          await load();
+          setSheet(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function AddUserSheet({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: () => Promise<void> }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   async function link(e: React.FormEvent) {
     e.preventDefault();
@@ -60,9 +158,8 @@ export default function TrainerPage() {
     setErr(null);
     try {
       await api('/trainer/trainees', { body: { code } });
-      version.current++;
       setCode('');
-      await load();
+      await onAdded();
     } catch (x) {
       setErr((x as Error).message);
     }
@@ -70,333 +167,23 @@ export default function TrainerPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <PageTitle title="Trainer" subtitle={`${rows?.length ?? 0} users training under you`} />
-      <Surface>
-        <form onSubmit={link} className="flex gap-2">
-          <input
-            aria-label="6-digit code from the user"
-            placeholder="User's 6-digit code"
-            inputMode="numeric"
-            autoComplete="off"
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-            className="num min-w-0 flex-1 rounded-full bg-soft px-4 text-lg tracking-widest outline-none"
-          />
-          <Button type="submit" loading={busy} disabled={code.length !== 6}>
-            Add user
-          </Button>
-        </form>
-      </Surface>
-      {err && <Notice>{err}</Notice>}
-      {!rows ? (
-        <Spinner />
-      ) : !rows.length ? (
-        <Notice tone="info">No users yet. Ask a user to open You → Trainer → Get 6-digit code.</Notice>
-      ) : (
-        <>
-        <div className="sticky top-14 z-20 flex gap-2 overflow-x-auto bg-bg/90 py-2 backdrop-blur">
-          <button
-            type="button"
-            aria-pressed={selected === 'all'}
-            aria-label="Show All users"
-            onClick={() => show('all')}
-            className={cn('shrink-0 rounded-2xl px-4 text-sm font-semibold shadow-elev-1', selected === 'all' ? 'bg-primary text-on-primary' : 'bg-soft')}
-          >
-            All
-          </button>
-          {rows.map((r, i) => (
-            <button
-              key={r.id}
-              type="button"
-              aria-pressed={selected === r.id}
-              aria-label={`Show ${r.name}`}
-              onClick={() => show(r.id)}
-              className={cn('flex shrink-0 items-center gap-2 rounded-2xl border-2 py-1.5 pl-1.5 pr-3 text-left shadow-elev-1', selected !== r.id && 'bg-soft')}
-              style={{ borderColor: personColor(i), ...(selected === r.id ? { backgroundColor: personColor(i), color: '#fff' } : {}) }}
-            >
-              <span
-                className="grid h-9 w-9 place-items-center rounded-full text-sm font-bold text-white ring-2 ring-white/70"
-                style={{ backgroundColor: personColor(i) }}
-                aria-hidden
-              >
-                {initials(r.name)}
-              </span>
-              <span>
-                <span className="block text-sm font-bold leading-tight">{r.name}</span>
-                <span className="block text-[11px] leading-tight opacity-80">{statusOf(r.session)}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className={cn('grid gap-4', selected === 'all' && 'md:grid-cols-2')}>
-          {rows.map((t, i) => (
-            <div key={t.id} hidden={selected !== 'all' && selected !== t.id}>
-            <TraineeCard
-              trainee={t}
-              color={personColor(i)}
-              onChanged={(next) => {
-                version.current++;
-                setRows((all) =>
-                  next
-                    ? (all ?? []).map((r) => (r.id === t.id ? { ...next, receivedAt: Date.now() } : r))
-                    : (all ?? []).filter((r) => r.id !== t.id),
-                );
-              }}
-              onSending={() => version.current++}
-              onStale={() => void load()}
-            />
-            </div>
-          ))}
-        </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function statusOf(s: Session | null) {
-  if (!s) return 'Not training';
-  if (!s.trainerRun) return 'Training alone';
-  if (s.timer?.paused) return 'Paused';
-  return s.timer?.kind === 'rest' ? 'Resting' : s.timer ? 'Working' : 'Ready';
-}
-
-function TraineeCard({
-  color,
-  trainee,
-  onChanged,
-  onSending,
-  onStale,
-}: {
-  color: string;
-  trainee: Row;
-  onChanged: (next: Trainee | null) => void;
-  onSending: () => void;
-  onStale: () => void;
-}) {
-  const router = useRouter();
-  const { startActing } = useAuth();
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [asking, setAsking] = useState<'remove' | 'discard' | null>(null);
-  const [dayId, setDayId] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
-  /** Saves for one user go one after another, so two quick edits cannot overwrite each other. */
-  const queue = useRef(Promise.resolve());
-  const waiting = useRef(0);
-
-  const s = trainee.session;
-  const hit = s ? currentSet(s) : null;
-  const unit = hit ? unitFor(hit.ex.exercise) : null;
-  const reps = hit && unit ? Math.round((hit.set.actualReps ?? hit.set.targetReps) / unit.factor) : 0;
-  const kg = hit?.set.actualWeightKg ?? hit?.set.targetWeightKg ?? 0;
-
-  const send: Send = (path, method, body) => {
-    setErr(null);
-    onSending();
-    waiting.current++;
-    queue.current = queue.current.then(async () => {
-      try {
-        const session = await api<Session>(path, { method, body, as: trainee.id });
-        // Show the result of the last save only, so earlier replies do not undo newer picks.
-        if (waiting.current === 1) onChanged({ ...trainee, session });
-      } catch (e) {
-        setErr((e as Error).message);
-        onStale();
-      }
-      waiting.current--;
-    });
-  };
-  const setPath = hit ? `/workouts/${s!.id}/sets/${hit.set.id}` : '';
-  const day = trainee.days.find((d) => d.id === dayId) ?? trainee.days.find((d) => d.weekday === localWeekday()) ?? trainee.days[0];
-
-  async function run(work: () => Promise<Trainee | null>) {
-    setBusy(true);
-    setErr(null);
-    setAsking(null);
-    try {
-      await queue.current; // edits first, then the button
-      onChanged(await work());
-    } catch (e) {
-      setErr((e as Error).message);
-    }
-    setBusy(false);
-  }
-  const act = (action: string, extra: Record<string, unknown> = {}) =>
-    void run(() => api<Trainee>(`/trainer/trainees/${trainee.id}/action`, { body: { action, ...extra } }));
-
-  return (
-    <Surface className="space-y-3 overflow-hidden !pt-0" style={{ border: `3px solid ${color}` }}>
-      {/* Coloured name bar: always clear whose controls these are. */}
-      <div className="-mx-3.5 flex items-center gap-3 px-3.5 py-3 text-white sm:-mx-5 sm:px-5" style={{ backgroundColor: color }}>
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-base font-bold" style={{ color }} aria-hidden>
-          {initials(trainee.name)}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-xl font-bold leading-tight">{trainee.name}</h2>
-          <p className="truncate text-xs opacity-85">{statusOf(s)} · {trainee.email}</p>
-        </div>
-        <button
-          type="button"
-          disabled={!trainee.hasProfile}
-          onClick={() => void startActing({ id: trainee.id, name: trainee.name }).then(() => router.push('/plan'))}
-          className="shrink-0 rounded-full bg-white/20 px-3 py-1.5 text-xs font-semibold ring-1 ring-white/50 disabled:opacity-40"
-        >
-          Plan & progress
-        </button>
-      </div>
-
-      {!s ? (
-        !trainee.hasProfile ? (
-          <p className="text-sm text-muted">This user has not finished their setup yet.</p>
-        ) : !day ? (
-          <p className="text-sm text-muted">No plan yet. Open “Plan & progress” to make one.</p>
-        ) : (
-          <>
-            <div className="flex flex-wrap gap-2">
-              {trainee.days.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  aria-pressed={d.id === day.id}
-                  onClick={() => setDayId(d.id)}
-                  className={cn('rounded-full px-3 py-1.5 text-xs font-semibold', d.id === day.id ? 'bg-primary text-on-primary' : 'bg-soft')}
-                >
-                  {WEEKDAYS_SHORT[d.weekday]} · {d.name}
-                </button>
-              ))}
-            </div>
-            <Button className="w-full" loading={busy} onClick={() => act('start', { planDayId: day.id })} icon={<Play className="h-4 w-4" />}>
-              Start workout
-            </Button>
-          </>
-        )
-      ) : !s.trainerRun ? (
-        <>
-          <LiveTimer session={s} receivedAt={trainee.receivedAt} />
-          <p className="text-sm text-muted">{trainee.name} is training on their own.</p>
-          <Button className="w-full" loading={busy} onClick={() => act('take')}>
-            Take control
-          </Button>
-        </>
-      ) : (
-        <>
-          <LiveTimer session={s} receivedAt={trainee.receivedAt} />
-          {hit && unit && s.timer?.kind !== 'rest' && (
-            <PickerHost>
-              <div className="flex justify-center gap-6">
-                <label className="flex flex-col items-center gap-1 text-xs text-muted">
-                  Done {unit.unit}
-                  <CircularRepPicker
-                    aria-label={`${unit.label} done by ${trainee.name}`}
-                    unit={unit.unit}
-                    value={reps}
-                    onChange={(v) => send(setPath, 'PATCH', { actualReps: Math.round(v * unit.factor) })}
-                    min={1}
-                    max={unit.unit === 'sec' ? 300 : 50}
-                    step={unit.unit === 'sec' ? 5 : 1}
-                  />
-                </label>
-                {hit.ex.exercise.weighted && (
-                  <label className="flex flex-col items-center gap-1 text-xs text-muted">
-                    Weight
-                    <CircularRepPicker
-                      aria-label={`Weight for ${trainee.name}`}
-                      unit="kg"
-                      value={kg}
-                      onChange={(v) => send(setPath, 'PATCH', { actualWeightKg: v })}
-                      min={0}
-                      max={300}
-                      step={2.5}
-                      decimals={1}
-                    />
-                  </label>
-                )}
-              </div>
-            </PickerHost>
-          )}
-          <div className="grid grid-cols-2 gap-2">
-            {s.timer?.kind === 'work' && hit ? (
-              <Button
-                loading={busy}
-                icon={<Check className="h-4 w-4" />}
-                onClick={() => act('doneSet', { setId: hit.set.id })}
-              >
-                Done set
-              </Button>
-            ) : s.timer?.kind === 'rest' && s.timer.elapsed < s.timer.durationSec ? (
-              <Button loading={busy} icon={<SkipForward className="h-4 w-4" />} onClick={() => act('skipRest')}>
-                Skip rest
-              </Button>
-            ) : hit ? (
-              <Button loading={busy} icon={<Play className="h-4 w-4" />} onClick={() => act('startSet', { setId: hit.set.id })}>
-                Start set
-              </Button>
-            ) : (
-              <Button loading={busy} icon={<Flag className="h-4 w-4" />} onClick={() => act('finish')}>
-                Finish
-              </Button>
-            )}
-            <Button
-              variant="secondary"
-              disabled={!s.timer || busy}
-              icon={s.timer?.paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-              onClick={() => act(s.timer?.paused ? 'resume' : 'pause')}
-            >
-              {s.timer?.paused ? 'Resume' : 'Pause'}
-            </Button>
-          </div>
-          <Button variant="secondary" size="sm" className="w-full" onClick={() => setEditing((v) => !v)}>
-            {editing ? 'Hide sets' : 'Edit all sets'}
-          </Button>
-          {editing && (
-            <SetEditor
-              session={s}
-              traineeId={trainee.id}
-              send={send}
-              workingId={hit?.set.id}
-              onDone={(setId) => act('doneSet', { setId })}
-              onMove={(setId) => act('startSet', { setId })}
-            />
-          )}
-          <div className="flex justify-between text-xs font-semibold">
-            <button type="button" className="text-primary" disabled={busy || !s.totals.setsDone} onClick={() => act('finish')}>
-              Finish workout
-            </button>
-            <button type="button" className="text-muted" onClick={() => setAsking('discard')}>
-              Cancel workout
-            </button>
-          </div>
-        </>
-      )}
-
-      {asking ? (
-        <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-          {asking === 'remove' ? 'Remove this user?' : 'Delete this workout?'}
-          <Button
-            size="sm"
-            onClick={() =>
-              asking === 'discard'
-                ? act('discard')
-                : void run(async () => {
-                    await api(`/trainer/trainees/${trainee.id}`, { method: 'DELETE' });
-                    return null;
-                  })
-            }
-          >
-            Yes
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => setAsking(null)}>
-            No
-          </Button>
-        </div>
-      ) : (
-        <button type="button" className="text-xs text-muted underline" onClick={() => setAsking('remove')}>
-          Remove user
-        </button>
-      )}
-      {err && <Notice>{err}</Notice>}
-    </Surface>
+    <Sheet open={open} onClose={onClose} title="Add user">
+      <p className="mb-3 text-sm text-muted">The user opens You → Trainer → Get 6-digit code.</p>
+      <form onSubmit={link} className="space-y-3">
+        <input
+          aria-label="6-digit code from the user"
+          placeholder="000000"
+          inputMode="numeric"
+          autoComplete="off"
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+          className="num well-3d h-14 w-full rounded-full text-center text-2xl tracking-[0.4em] outline-none"
+        />
+        {err && <Notice>{err}</Notice>}
+        <Button type="submit" size="lg" className="w-full" loading={busy} disabled={code.length !== 6}>
+          Add user
+        </Button>
+      </form>
+    </Sheet>
   );
 }
