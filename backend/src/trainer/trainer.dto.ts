@@ -15,6 +15,10 @@ export class TrainerActionDto {
   @IsOptional() @IsString()
   planDayId?: string;
 
+  /** For "start": 'auto' runs work and rest timers, 'normal' only counts total time. */
+  @IsOptional() @IsIn(['auto', 'normal'])
+  mode?: 'auto' | 'normal';
+
   /** For "startSet" and "doneSet": the set shown on the trainer's screen, so a double tap is harmless. */
   @IsOptional() @IsString()
   setId?: string;

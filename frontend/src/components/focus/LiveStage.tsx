@@ -53,7 +53,9 @@ export function LiveStage({
   send?: Send;
 }) {
   const now = useNowTick();
-  const { phase, label, left, fill } = livePhase(session, receivedAt, now, !!hit);
+  const live = livePhase(session, receivedAt, now, !!hit);
+  const { phase, left, fill } = live;
+  const label = session.mode !== 'auto' && phase === 'idle' ? 'Workout time' : live.label;
   const { setsDone, setsTotal } = session.totals;
   const total = Math.max(0, (now - new Date(session.startedAt).getTime()) / 1000);
   const tint = PHASE_RGB[phase].a;
@@ -85,7 +87,7 @@ export function LiveStage({
             {timed ? clock(left) : phase === 'done' ? `${setsDone}/${setsTotal}` : clock(total)}
           </span>
           <span className="num mt-2 text-xs text-zinc-500">
-            {timed ? `Workout ${clock(total)}` : phase === 'idle' ? 'Session time' : 'Great work'}
+            {timed ? `Workout ${clock(total)}` : phase === 'idle' ? (session.mode === 'auto' ? 'Session time' : 'No timer') : 'Great work'}
           </span>
         </div>
       </PhaseRing>

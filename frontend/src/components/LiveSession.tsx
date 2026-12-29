@@ -38,7 +38,7 @@ export function LiveTimer({ session, receivedAt }: { session: Session; receivedA
   const elapsed = t ? t.elapsed + (t.paused ? 0 : Math.max(0, now - receivedAt) / 1000) : 0;
   const left = t ? Math.max(0, Math.ceil(t.durationSec - elapsed)) : 0;
   const total = Math.max(0, (now - new Date(session.startedAt).getTime()) / 1000);
-  const state = !t ? 'READY' : t.paused ? 'PAUSED' : t.kind === 'work' ? (left ? 'WORKING' : 'TIME’S UP') : left ? 'RESTING' : 'REST OVER';
+  const state = !t ? (session.mode === 'auto' ? 'READY' : 'WORKOUT TIME') : t.paused ? 'PAUSED' : t.kind === 'work' ? (left ? 'WORKING' : 'TIME’S UP') : left ? 'RESTING' : 'REST OVER';
   const hit = currentSet(session);
   const rest = t?.kind === 'rest';
 

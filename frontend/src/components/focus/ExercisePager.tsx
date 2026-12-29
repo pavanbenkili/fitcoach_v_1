@@ -78,6 +78,7 @@ export function ExercisePager({
             base={`/workouts/${session.id}`}
             send={send}
             workingId={workingId}
+            timed={session.mode === 'auto'}
             onDone={onDone}
             onMove={onMove}
           />
@@ -96,10 +97,13 @@ function ExerciseCard({
   base,
   send,
   workingId,
+  timed,
   onDone,
   onMove,
 }: {
   ex: SessionExercise;
+  /** Without the timer any set can be ticked directly, and there is no rest to set. */
+  timed: boolean;
   current: boolean;
   base: string;
   send: Send;
@@ -130,6 +134,7 @@ function ExerciseCard({
               {done} of {ex.sets.length} sets done
             </p>
           </div>
+          {timed && (
           <div className="flex flex-col items-center">
             <CircularRepPicker
               aria-label={`Rest for ${name}`}
@@ -142,6 +147,7 @@ function ExerciseCard({
             />
             <span className="mt-0.5 text-[10px] uppercase tracking-wide text-zinc-500">Rest</span>
           </div>
+          )}
         </div>
       </PickerHost>
 
@@ -207,7 +213,7 @@ function ExerciseCard({
                 >
                   Undo
                 </button>
-              ) : s.id === workingId ? (
+              ) : s.id === workingId || !timed ? (
                 <button type="button" aria-label={`Complete ${name} set ${s.setNumber}`} onClick={() => onDone(s.id)} className={cn(round, 'bg-emerald-400 text-black')}>
                   <Check className="h-5 w-5" />
                 </button>

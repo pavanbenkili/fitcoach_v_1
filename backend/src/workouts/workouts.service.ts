@@ -167,7 +167,8 @@ export class WorkoutsService {
         }
         set.completed = true;
         set.completedAt = now;
-        set.restSeconds = rest;
+        // Without the timer no rest is recorded, only the workout's total time.
+        set.restSeconds = session.mode === 'auto' ? rest : null;
       } else {
         set.completed = false;
         set.completedAt = null;

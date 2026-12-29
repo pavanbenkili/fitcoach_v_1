@@ -85,7 +85,7 @@ export class TrainerService {
     const trainee = await this.mine(trainerId, traineeId);
     if (dto.action === 'start') {
       if (!dto.planDayId) throw new BadRequestException('Pick a workout day');
-      const started = await this.workouts.start(traineeId, dto.planDayId, 'normal');
+      const started = await this.workouts.start(traineeId, dto.planDayId, dto.mode ?? 'auto');
       await this.sessions.update(started.id, { trainerRun: true });
       return this.summary(trainee);
     }
@@ -99,7 +99,7 @@ export class TrainerService {
     switch (dto.action) {
       case 'startSet': {
         const hit = find(session, dto.setId) ?? next(session);
-        if (!hit || hit.set.completed) break;
+        if (!hit || hit.set.completed || session.mode !== 'auto') break;
         const reps = hit.set.targetReps;
         const e = hit.ex.exercise;
         const durationSec =
@@ -118,7 +118,7 @@ export class TrainerService {
           completed: true,
           ...(weighted ? { actualWeightKg: dto.actualWeightKg } : {}),
         });
-        const rest = hit.ex.exercise.type === 'interval_cardio' ? 0 : hit.ex.restSeconds;
+        const rest = session.mode !== 'auto' || hit.ex.exercise.type === 'interval_cardio' ? 0 : hit.ex.restSeconds;
         const more = all(session).some((x) => !x.set.completed && x.set.id !== hit.set.id);
         await this.saveTimer(
           session.id,

@@ -6,13 +6,14 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { ExercisePager } from '@/components/focus/ExercisePager';
 import { LiveStage, livePhase, useNowTick } from '@/components/focus/LiveStage';
 import { PHASE_RGB } from '@/components/PhaseRing';
+import { TimerChoice } from '@/components/TimerChoice';
 import { Button, FullPageSpinner, Notice, Sheet, Spinner } from '@/components/ui';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { localWeekday, WEEKDAYS_LONG } from '@/lib/format';
 import { initials, personColor } from '@/lib/people';
 import { SHOWN_KEY, statusOf, useTrainees, useTraineeControls, type Row } from '@/lib/trainer';
-import type { Session, Trainee } from '@/lib/types';
+import type { Session, Trainee, WorkoutMode } from '@/lib/types';
 
 const iconButton = 'pressable grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.06] text-zinc-300 ring-1 ring-white/10';
 
@@ -106,6 +107,7 @@ function FocusScreen({
     onStale,
   });
   const [sheet, setSheet] = useState<'users' | 'more' | null>(null);
+  const [mode, setMode] = useState<WorkoutMode>('auto');
   // Once the workout is finished or cancelled, go back to the user's page.
   const had = useRef(!!s);
   useEffect(() => {
@@ -214,6 +216,7 @@ function FocusScreen({
                     </button>
                   );
                 })}
+                <TimerChoice mode={mode} onChange={setMode} />
               </div>
             )}
           </section>
@@ -232,7 +235,7 @@ function FocusScreen({
               </MainButton>
             )
           ) : trainee.hasProfile && day ? (
-            <MainButton busy={busy} onClick={() => act('start', { planDayId: day.id })}>
+            <MainButton busy={busy} onClick={() => act('start', { planDayId: day.id, mode })}>
               <Play className="h-5 w-5" aria-hidden /> Start workout
             </MainButton>
           ) : (
@@ -351,7 +354,9 @@ function RunningActions({
       ? { label: 'Done set', icon: Check, run: () => act('doneSet', { setId: hit.set.id }) }
       : phase === 'rest' && left > 0
         ? { label: 'Skip rest', icon: SkipForward, run: () => act('skipRest') }
-        : hit
+        : hit && session.mode !== 'auto'
+          ? { label: 'Done set', icon: Check, run: () => act('doneSet', { setId: hit.set.id }) }
+          : hit
           ? { label: 'Start set', icon: Play, run: () => act('startSet', { setId: hit.set.id }) }
           : { label: 'Finish workout', icon: Flag, run: () => act('finish') };
   const Icon = main.icon;

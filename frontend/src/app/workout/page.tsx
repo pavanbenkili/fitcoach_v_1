@@ -263,6 +263,12 @@ function WorkoutScreen() {
         const next = await api<Session>(`/workouts/${session.id}/sets/${s.id}`, { method: 'PATCH', body });
         setData(next);
 
+        if (!isAuto) {
+          setGuide(null);
+          if (!findNextIncomplete(next, s.id)) setSheet('finish');
+          return;
+        }
+
         const restSec = ex.exercise.type === 'interval_cardio' ? 0 : ex.restSeconds;
         if (restSec > 0) {
           setGuide({ kind: 'rest', setId: s.id, startedAt: Date.now(), durationSec: restSec });
@@ -282,7 +288,7 @@ function WorkoutScreen() {
         setBusySet(null);
       }
     },
-    [session, draftOf, setData, findNextIncomplete, startWork],
+    [session, isAuto, draftOf, setData, findNextIncomplete, startWork],
   );
 
   /** Where to carry on: after the set done last, so moving to another exercise stays there. */
@@ -318,15 +324,7 @@ function WorkoutScreen() {
     const key = `${guide.kind}:${guide.setId}:${guide.startedAt}`;
     if (advancedKey.current === key || autoBusy.current) return;
 
-    // Manual mode: rest simply ends (back to "ready"); a timed work set waits for "Done set".
-    if (session.mode !== 'auto') {
-      if (guide.kind === 'rest') {
-        advancedKey.current = key;
-        setGuide(null);
-        haptic([40, 60, 40]);
-      }
-      return;
-    }
+    if (session.mode !== 'auto') return;
     advancedKey.current = key;
 
     if (guide.kind === 'work') {
@@ -438,9 +436,8 @@ function WorkoutScreen() {
             if (following) startWork(following.ex, following.set);
             else setGuide(null);
           }
-        } else if (ex.exercise.type !== 'interval_cardio' && ex.restSeconds > 0) {
-          setGuide({ kind: 'rest', setId: s.id, startedAt: Date.now(), durationSec: ex.restSeconds });
-          setLogOpen(false);
+        } else if (!findNextIncomplete(next, s.id)) {
+          setSheet('finish');
         }
       }
     } catch (e) {
@@ -572,14 +569,14 @@ function WorkoutScreen() {
                 <th className="px-2 py-3 font-semibold">Target</th>
                 <th className="px-2 py-3 font-semibold">Actual</th>
                 <th className="px-2 py-3 font-semibold">Weight</th>
-                <th className="px-2 py-3 font-semibold">Rest</th>
+                {session.mode === 'auto' && <th className="px-2 py-3 font-semibold">Rest</th>}
                 <th className="px-3 py-3 font-semibold">At</th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-3 py-6 text-center text-muted">No completed sets.</td>
+                  <td colSpan={session.mode === 'auto' ? 7 : 6} className="px-3 py-6 text-center text-muted">No completed sets.</td>
                 </tr>
               ) : (
                 rows.map((r, i) => {
@@ -614,7 +611,7 @@ function WorkoutScreen() {
                       />
                     </td>
                     <td className="num px-2 py-2.5">{r.weight != null ? `${r.weight} kg` : '—'}</td>
-                    <td className="num px-2 py-2.5">{r.rest != null ? clock(r.rest) : '—'}</td>
+                    {session.mode === 'auto' && <td className="num px-2 py-2.5">{r.rest != null ? clock(r.rest) : '—'}</td>}
                     <td className="num px-3 py-2.5 text-muted">{r.at}</td>
                   </tr>
                   );
@@ -652,7 +649,7 @@ function WorkoutScreen() {
   const PHASE_LABEL: Record<Phase, string> = {
     work: paused ? 'Paused' : timeUp ? 'Time’s up' : 'Working',
     rest: paused ? 'Paused' : 'Resting',
-    idle: setsDone ? 'Ready' : 'Get ready',
+    idle: !isAuto ? 'Workout time' : setsDone ? 'Ready' : 'Get ready',
     done: 'All sets done',
   };
 
@@ -686,7 +683,9 @@ function WorkoutScreen() {
       ? { label: 'Done set', icon: Check, onClick: () => void completeSetAuto(activePair.ex, activePair.set), busy: busySet === activePair.set.id }
       : phase === 'rest'
         ? { label: 'Skip rest', icon: SkipForward, onClick: skipRest, busy: false }
-        : phase === 'idle' && upNext
+        : phase === 'idle' && upNext && !isAuto
+          ? { label: 'Done set', icon: Check, onClick: () => void completeSetAuto(upNext.ex, upNext.set), busy: busySet === upNext.set.id }
+          : phase === 'idle' && upNext
           ? { label: setsDone ? 'Start next set' : 'Start first set', icon: Play, onClick: () => startWork(upNext.ex, upNext.set), busy: false }
           : { label: 'Finish workout', icon: Flag, onClick: openFinish, busy: false };
   const ActionIcon = action.icon;
@@ -717,7 +716,7 @@ function WorkoutScreen() {
         <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-sm font-semibold leading-tight text-zinc-200 sm:text-base">{session.name}</h1>
           <p className="num text-[11px] text-zinc-500">
-            <ElapsedClock since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · Auto' : ''}
+            <ElapsedClock since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · With timer' : ' · No timer'}
           </p>
         </div>
         <button
@@ -819,7 +818,7 @@ function WorkoutScreen() {
                     : phase === 'rest'
                       ? 'Breathe · recover'
                       : phase === 'idle'
-                        ? 'Session time'
+                        ? isAuto ? 'Session time' : 'Total time'
                         : 'Great work'}
                 </p>
               </div>
@@ -947,7 +946,7 @@ function WorkoutScreen() {
                         />
                       </div>
                       <p className="shrink-0 text-[11px] text-zinc-500">
-                        {ex.exercise.type === 'strength' ? `${ex.restSeconds}s rest` : u.label}
+                        {isAuto && ex.exercise.type === 'strength' ? `${ex.restSeconds}s rest` : u.label}
                       </p>
                     </div>
 
@@ -1016,7 +1015,7 @@ function WorkoutScreen() {
                                   aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
                                   onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
                                 />
-                                {s.id === workingId && !locked ? (
+                                {!locked && (s.id === workingId || !isAuto) ? (
                                   <button
                                     type="button"
                                     onClick={() => toggleSet(ex, s)}
