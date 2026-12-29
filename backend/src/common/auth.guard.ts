@@ -16,6 +16,8 @@ export interface AuthUser {
   email: string;
   isAdmin: boolean;
   isActive: boolean;
+  /** Set when a trainer is making this request for one of their users. */
+  byTrainer?: boolean;
 }
 
 /** API areas that hold a person's training. A linked trainer owns changes to these. */
@@ -64,7 +66,7 @@ export class AuthGuard implements CanActivate {
         if (!TRAINER_MAY_OPEN.includes(area) && !(path === '/me' && reading)) {
           throw new ForbiddenException('A trainer cannot do this for a user');
         }
-        req.user = { id: trainee.id, email: trainee.email, isAdmin: false, isActive: true } satisfies AuthUser;
+        req.user = { id: trainee.id, email: trainee.email, isAdmin: false, isActive: true, byTrainer: true } satisfies AuthUser;
       } else if (
         user.trainerId && !reading && TRAINING.includes(area) &&
         // Only while the trainer is running a workout; otherwise the user edits as usual.

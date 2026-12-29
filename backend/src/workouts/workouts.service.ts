@@ -48,9 +48,12 @@ export class WorkoutsService {
   }
 
   /** Starts a workout from a plan day. If one is already running, it is resumed instead. */
-  async start(userId: string, planDayId: string, mode: 'auto' | 'normal' = 'normal') {
+  async start(userId: string, planDayId: string, mode: 'auto' | 'normal' = 'normal', byTrainer = false) {
     const running = await this.sessions.findOneBy({ userId, status: 'in_progress' });
-    if (running) return this.get(userId, running.id);
+    if (running) {
+      if (byTrainer) await this.sessions.update(running.id, { trainerRun: true });
+      return this.get(userId, running.id);
+    }
 
     const day = await this.planDays.findOne({
       where: { id: planDayId },
@@ -94,6 +97,7 @@ export class WorkoutsService {
         startedAt: new Date(),
         completedAt: null,
         notes: '',
+        trainerRun: byTrainer,
         sets,
       }),
     );

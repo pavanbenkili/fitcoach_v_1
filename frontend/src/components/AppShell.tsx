@@ -4,6 +4,8 @@ import { CalendarDays, Dumbbell, House, Shield, TrendingUp, User, Users } from '
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect } from 'react';
+import { actingStore } from '@/lib/acting';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
 import { haptic } from '@/lib/haptics';
@@ -27,7 +29,13 @@ const BUBBLE_SPRING = { type: 'spring', stiffness: 480, damping: 36, mass: 0.8 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { me, acting } = useAuth();
+  const { me, acting, stopActing } = useAuth();
+  // Arriving on the Trainer page (tab, redirect or reload) ends editing a user. Only a change of page counts,
+  // so "Plan & progress" can start editing while the Trainer page is still showing.
+  useEffect(() => {
+    if (pathname.replace(/\/$/, '') === '/trainer' && actingStore.get()) void stopActing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname]);
   const isActive = (href: string) => pathname === href || pathname.startsWith(href + '/');
   const extra = [
     ...(me?.user.isTrainer ? [{ href: '/trainer', label: 'Trainer', icon: Users }] : []),

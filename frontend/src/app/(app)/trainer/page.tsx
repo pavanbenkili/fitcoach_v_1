@@ -16,7 +16,7 @@ import type { Session, Trainee } from '@/lib/types';
 type Row = Trainee & { receivedAt: number };
 
 export default function TrainerPage() {
-  const { me } = useAuth();
+  const { me, acting } = useAuth();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,8 @@ export default function TrainerPage() {
     return () => window.clearInterval(id);
   }, [isTrainer, load]);
 
-  if (!isTrainer) return <Notice>Trainer access required. Ask an admin to give it to you.</Notice>;
+  // While editing a user, `me` is that user; wait for the trainer's own account to come back.
+  if (!isTrainer) return acting ? <Spinner /> : <Notice>Trainer access required. Ask an admin to give it to you.</Notice>;
 
   async function link(e: React.FormEvent) {
     e.preventDefault();

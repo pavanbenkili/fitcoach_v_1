@@ -32,7 +32,7 @@ export class WorkoutsController {
 
   @Post('start')
   start(@CurrentUser() user: AuthUser, @Body() dto: StartWorkoutDto) {
-    return this.svc.start(user.id, dto.planDayId, dto.mode ?? 'normal');
+    return this.svc.start(user.id, dto.planDayId, dto.mode ?? 'normal', user.byTrainer);
   }
 
   @Get(':id')
