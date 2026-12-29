@@ -28,6 +28,8 @@ export const session = {
   },
 };
 
+export const currentToken = () => token;
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -37,6 +39,8 @@ export class ApiError extends Error {
 interface Options {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   body?: unknown;
+  /** A trainer acting for this user. */
+  as?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
@@ -49,7 +53,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   try {
     res = await fetch(`${API_URL}${path}`, {
       method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
-      headers: { 'Content-Type': 'application/json', ...(used ? { Authorization: `Bearer ${used}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(used ? { Authorization: `Bearer ${used}` } : {}), ...(opts.as ? { 'x-trainee-id': opts.as } : {}) },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal: abort.signal,
     });

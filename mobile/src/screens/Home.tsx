@@ -20,6 +20,7 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
     <Screen refreshing={false} onRefresh={() => { void today.reload(); void progress.reload(); }}>
       <T size={26} weight="800">{greeting()}, {me?.user.name.split(' ')[0]}</T>
       {today.error ? <Notice>{today.error}</Notice> : null}
+      {me?.trainingNow && me.trainer ? <Notice tone="info">{me.trainer.name} is running your workout. View only.</Notice> : null}
 
       {t && !t.hasPlan && (
         <Card>
@@ -48,7 +49,7 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
             </Row>
           ))}
           {t.today.exercises.length > 6 ? <Muted>+{t.today.exercises.length - 6} more</Muted> : null}
-          <Button title="Review & start" icon="play" onPress={() => navigation.navigate('Start', { dayId: t.today!.id })} />
+          {me?.trainingNow ? null : <Button title="Review & start" icon="play" onPress={() => navigation.navigate('Start', { dayId: t.today!.id })} />}
         </Card>
       )}
 
@@ -58,7 +59,7 @@ export function HomeScreen({ navigation }: { navigation: Nav }) {
           {t.next ? (
             <>
               <Muted>Next: {WEEKDAYS_LONG[t.next.weekday]} · {t.next.name}</Muted>
-              <Button title="Train anyway" variant="secondary" onPress={() => navigation.navigate('Start', { dayId: t.next!.id })} />
+              {me?.trainingNow ? null : <Button title="Train anyway" variant="secondary" onPress={() => navigation.navigate('Start', { dayId: t.next!.id })} />}
             </>
           ) : null}
         </Card>

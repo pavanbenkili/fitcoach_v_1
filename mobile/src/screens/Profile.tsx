@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Switch, View } from 'react-native';
+import { TrainerLink } from '../components/TrainerLink';
 import { Button, Card, Chip, Chips, Field, Muted, Notice, Row, Screen, T } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -38,6 +39,8 @@ export function ProfileScreen({ navigation }: { navigation: Nav }) {
       <T size={24} weight="800">{me?.user.name}</T>
       <Muted>{me?.user.email}</Muted>
 
+      <TrainerLink />
+
       <Card>
         <Row>
           <View style={{ flex: 1 }}>
@@ -64,7 +67,7 @@ export function ProfileScreen({ navigation }: { navigation: Nav }) {
           <Muted>{goalTitle(p.goal)} · {capitalize(p.experience)}</Muted>
           <Muted>{p.daysPerWeek} days a week · {p.sessionMinutes} min · {p.location === 'gym' ? 'Gym' : 'Home'}</Muted>
           <Muted>{Math.round(p.heightCm)} cm · {p.weightKg} kg</Muted>
-          <Button title="Edit setup" variant="secondary" onPress={() => navigation.navigate('Setup')} />
+          {me?.trainingNow ? null : <Button title="Edit setup" variant="secondary" onPress={() => navigation.navigate('Setup')} />}
         </Card>
       ) : null}
 

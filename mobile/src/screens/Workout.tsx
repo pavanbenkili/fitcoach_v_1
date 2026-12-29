@@ -9,6 +9,8 @@ import { HowTo } from '../components/HowTo';
 import { PHASE_COLOR, Ring, type Phase } from '../components/Ring';
 import { Button, Card, Field, IconButton, Loading, Muted, Notice, ProgressBar, Row, Screen, Stat, T } from '../components/ui';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { TraineeLive } from './TraineeLive';
 import { clock, formatKg, unitFor } from '../lib/format';
 import { showTimerNotice, stopTimerNotice } from '../lib/notification';
 import { buzz, usePrefs } from '../lib/prefs';
@@ -80,7 +82,13 @@ const store = {
   },
 };
 
-export function WorkoutScreen({ route, navigation }: { route: { params: { id: string } }; navigation: Nav }) {
+/** Who is in control decides what this screen shows. */
+export function WorkoutScreen(props: { route: { params: { id: string } }; navigation: Nav }) {
+  const { me } = useAuth();
+  return me?.trainingNow && me.trainer ? <TraineeLive id={props.route.params.id} trainer={me.trainer.name} /> : <OwnWorkout {...props} />;
+}
+
+function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; navigation: Nav }) {
   const { id } = route.params;
   const { colors: c, prefs, set: setPrefs } = usePrefs();
   const { width } = useWindowDimensions();
@@ -123,6 +131,11 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
     if (restored) void store.set(guideKey(id), guide ? JSON.stringify(guide) : null).catch(() => {});
   }, [guide, restored, id]);
 
+  // A countdown saved on the phone never applies to a workout without the timer.
+  useEffect(() => {
+    if (session && session.mode !== 'auto' && guide) setGuide(null);
+  }, [session, guide]);
+
   const active = session?.status === 'in_progress';
   const paused = !!guide?.pausedAt;
   const isAuto = session?.mode === 'auto';
@@ -146,7 +159,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
     const shown = (guide?.kind === 'rest' ? nextSet(session, guide.setId) : hit) ?? nextSet(session);
     const { setsDone: done, setsTotal: total } = session.totals;
     const mode = !guide ? 'idle' : guide.pausedAt ? 'paused' : guide.kind;
-    const word = !guide ? (done ? 'READY' : 'GET READY') : guide.pausedAt ? 'PAUSED' : guide.kind === 'work' ? 'WORKING' : 'RESTING';
+    const word = !guide ? (session.mode !== 'auto' ? 'WORKOUT' : done ? 'READY' : 'GET READY') : guide.pausedAt ? 'PAUSED' : guide.kind === 'work' ? 'WORKING' : 'RESTING';
     void showTimerNotice({
       mode,
       title: shown ? `${word} · ${shown.ex.exercise.name}` : 'ALL SETS DONE',
@@ -192,7 +205,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
         completed: true,
         ...(ex.exercise.weighted ? { actualWeightKg: d.weight } : {}),
       });
-      const rest = ex.exercise.type === 'interval_cardio' ? 0 : ex.restSeconds;
+      const rest = !isAuto || ex.exercise.type === 'interval_cardio' ? 0 : ex.restSeconds;
       if (rest > 0) begin('rest', s.id, rest);
       else {
         const following = nextSet(next, s.id);
@@ -354,7 +367,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
   const phase: Phase = guide ? guide.kind : current ? 'idle' : 'done';
   const upNext = guide?.kind === 'rest' ? nextSet(session, guide.setId) : null;
   const shownEx = guide?.kind === 'rest' ? upNext : current;
-  const label = paused ? 'PAUSED' : { work: left ? 'WORKING' : 'TIME’S UP', rest: 'RESTING', idle: setsDone ? 'READY' : 'GET READY', done: 'ALL SETS DONE' }[phase];
+  const label = paused ? 'PAUSED' : { work: left ? 'WORKING' : 'TIME’S UP', rest: 'RESTING', idle: !isAuto ? 'WORKOUT TIME' : setsDone ? 'READY' : 'GET READY', done: 'ALL SETS DONE' }[phase];
   const tint = PHASE_COLOR[phase];
   const ringSize = Math.min(width - 48, 320);
   const openFinish = () => {
@@ -367,7 +380,9 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
       ? { title: 'Done set', icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
       : phase === 'rest'
         ? { title: 'Skip rest', icon: 'play-skip-forward' as const, onPress: () => afterRest(guide!.setId) }
-        : current
+        : current && !isAuto
+          ? { title: 'Done set', icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
+          : current
           ? { title: setsDone ? 'Start next set' : 'Start first set', icon: 'play' as const, onPress: () => startWork(current.ex, current.set) }
           : { title: 'Finish workout', icon: 'flag' as const, onPress: openFinish };
 
@@ -401,7 +416,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
         <View style={{ flex: 1 }}>
           <T size={18} weight="800" lines={1}>{session.name}</T>
           <Muted>
-            <Elapsed since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · Auto' : ''}
+            <Elapsed since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · With timer' : ' · No timer'}
           </Muted>
         </View>
         <IconButton name="battery-half" label="Power saving mode" active={prefs.powerSave} onPress={() => setPrefs({ powerSave: !prefs.powerSave })} />
@@ -418,7 +433,7 @@ export function WorkoutScreen({ route, navigation }: { route: { params: { id: st
               <Ring phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} plain={prefs.powerSave} size={ringSize}>
                 <T size={13} weight="800" color={tint}>{label}</T>
                 <T size={62} weight="800">{guide ? clock(left) : phase === 'done' ? `${setsDone}/${setsTotal}` : <Elapsed since={session.startedAt} />}</T>
-                <Muted>{phase === 'work' ? `of ${clock(guide!.durationSec)} set` : phase === 'rest' ? 'Breathe and recover' : phase === 'idle' ? 'Workout time' : 'Great work'}</Muted>
+                <Muted>{phase === 'work' ? `of ${clock(guide!.durationSec)} set` : phase === 'rest' ? 'Breathe and recover' : phase === 'idle' ? (isAuto ? 'Workout time' : 'Total time') : 'Great work'}</Muted>
               </Ring>
             </Flip>
           </Float>

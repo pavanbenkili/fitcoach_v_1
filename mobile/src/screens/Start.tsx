@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { HowTo } from '../components/HowTo';
-import { Button, Card, Choice, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
+import { TimerChoice } from '../components/TimerChoice';
+import { Button, Card, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
 import { api } from '../lib/api';
 import { capitalize, prescription } from '../lib/format';
 import { useFetch } from '../lib/hooks';
@@ -9,7 +10,7 @@ import type { Nav } from '../nav';
 
 export function StartScreen({ route, navigation }: { route: { params: { dayId: string } }; navigation: Nav }) {
   const { data: plan, loading, error } = useFetch<Plan | null>('/plans/active');
-  const [mode, setMode] = useState<WorkoutMode>('normal');
+  const [mode, setMode] = useState<WorkoutMode>('auto');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [howto, setHowto] = useState<Exercise | null>(null);
@@ -34,7 +35,7 @@ export function StartScreen({ route, navigation }: { route: { params: { dayId: s
       footer={
         <>
           {err || error ? <Notice>{err ?? error}</Notice> : null}
-          <Button title={`Start ${mode} workout`} icon="play" busy={busy} disabled={!day?.exercises.length} onPress={start} />
+          <Button title={mode === 'auto' ? 'Start with timer' : 'Start without timer'} icon="play" busy={busy} disabled={!day?.exercises.length} onPress={start} />
         </>
       }
     >
@@ -56,9 +57,7 @@ export function StartScreen({ route, navigation }: { route: { params: { dayId: s
               </Row>
             </Card>
           ))}
-          <T weight="700">How do you want to train?</T>
-          <Choice title="Auto" blurb="Work and rest timers run automatically for each set." selected={mode === 'auto'} onPress={() => setMode('auto')} />
-          <Choice title="Normal" blurb="You mark each set complete when you are ready." selected={mode === 'normal'} onPress={() => setMode('normal')} />
+          <TimerChoice mode={mode} onChange={setMode} />
         </>
       )}
       <HowTo exercise={howto} onClose={() => setHowto(null)} />

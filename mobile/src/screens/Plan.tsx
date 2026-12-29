@@ -3,15 +3,18 @@ import { Text } from 'react-native';
 import { HowTo } from '../components/HowTo';
 import { Button, Card, Chip, Chips, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { localWeekday, prescription, WEEKDAYS_LONG, WEEKDAYS_SHORT } from '../lib/format';
 import { useFetch } from '../lib/hooks';
 import { useColors } from '../lib/prefs';
 import type { Exercise, Plan } from '../lib/types';
 import type { Nav } from '../nav';
 
-export function PlanScreen({ navigation }: { navigation: Nav }) {
+export function PlanScreen({ navigation, as }: { navigation: Nav; as?: string }) {
+  const { me } = useAuth();
+  const locked = !as && !!me?.trainingNow;
   const c = useColors();
-  const { data: plan, loading, error, reload, setData } = useFetch<Plan | null>('/plans/active');
+  const { data: plan, loading, error, reload, setData } = useFetch<Plan | null>('/plans/active', as);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [howto, setHowto] = useState<Exercise | null>(null);
@@ -21,7 +24,7 @@ export function PlanScreen({ navigation }: { navigation: Nav }) {
     setBusy(true);
     setErr(null);
     try {
-      setData(await api<Plan>('/plans/generate', { method: 'POST' }));
+      setData(await api<Plan>('/plans/generate', { method: 'POST', as }));
       setConfirmNew(false);
     } catch (e) {
       setErr((e as Error).message);
@@ -36,7 +39,7 @@ export function PlanScreen({ navigation }: { navigation: Nav }) {
     <Screen onRefresh={() => void reload()}>
       {error || err ? <Notice>{error ?? err}</Notice> : null}
       <T size={22} weight="800">{plan?.name ?? 'No plan yet'}</T>
-      {!plan ? <Button title="Generate starter plan" icon="sparkles" busy={busy} onPress={generate} /> : null}
+      {!plan && !locked ? <Button title="Generate starter plan" icon="sparkles" busy={busy} onPress={generate} /> : null}
 
       {plan?.days.map((d) => (
         <Card key={d.id} style={d.weekday === localWeekday() ? { borderColor: c.primary, borderWidth: 2 } : undefined}>
@@ -51,25 +54,27 @@ export function PlanScreen({ navigation }: { navigation: Nav }) {
               <Muted>{prescription(pe, pe.exercise)} · {pe.restSeconds}s</Muted>
             </Row>
           ))}
-          <Row>
-            <Button title="Start" icon="play" style={{ flex: 1 }} onPress={() => navigation.navigate('Start', { dayId: d.id })} />
-            <Button title="Edit" icon="create" variant="secondary" style={{ flex: 1 }} onPress={() => navigation.navigate('PlanEditor', { weekday: d.weekday })} />
-          </Row>
+          {locked ? null : (
+            <Row>
+              {as ? null : <Button title="Start" icon="play" style={{ flex: 1 }} onPress={() => navigation.navigate('Start', { dayId: d.id })} />}
+              <Button title="Edit" icon="create" variant="secondary" style={{ flex: 1 }} onPress={() => navigation.navigate('PlanEditor', { weekday: d.weekday, as })} />
+            </Row>
+          )}
         </Card>
       ))}
 
-      {used.size < 7 && (
+      {used.size < 7 && !locked && (
         <Card>
           <T weight="700">Add a training day</T>
           <Chips>
             {WEEKDAYS_SHORT.map((label, weekday) =>
-              used.has(weekday) ? null : <Chip key={label} label={label} selected={false} onPress={() => navigation.navigate('PlanEditor', { weekday })} />,
+              used.has(weekday) ? null : <Chip key={label} label={label} selected={false} onPress={() => navigation.navigate('PlanEditor', { weekday, as })} />,
             )}
           </Chips>
         </Card>
       )}
 
-      {plan ? (
+      {plan && !locked ? (
         confirmNew ? (
           <Card>
             <T>A new starter plan replaces your current one.</T>

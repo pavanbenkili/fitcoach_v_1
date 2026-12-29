@@ -32,8 +32,8 @@ const item = (e: Exercise, sets: number, targetReps: number, restSeconds: number
 });
 const fromPlan = (pe: PlanExercise) => item(pe.exercise, pe.sets, pe.targetReps ?? pe.repMax, pe.restSeconds);
 
-export function PlanEditorScreen({ route, navigation }: { route: { params: { weekday: number } }; navigation: Nav }) {
-  const { weekday } = route.params;
+export function PlanEditorScreen({ route, navigation }: { route: { params: { weekday: number; as?: string } }; navigation: Nav }) {
+  const { weekday, as } = route.params;
   const [plan, setPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
   const [catalogue, setCatalogue] = useState<Exercise[]>([]);
@@ -49,7 +49,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
-    Promise.all([api<Plan | null>('/plans/active'), api<Exercise[]>('/exercises'), api<Me>('/me')])
+    Promise.all([api<Plan | null>('/plans/active', { as }), api<Exercise[]>('/exercises', { as }), api<Me>('/me', { as })])
       .then(([p, exercises, me]) => {
         setPlan(p);
         setCatalogue(exercises);
@@ -67,7 +67,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
         setErr((e as Error).message);
         setLoadFailed(true);
       });
-  }, [weekday]);
+  }, [weekday, as]);
 
   const patch = (i: number, p: Partial<Item>) => setItems((list) => list.map((x, n) => (n === i ? { ...x, ...p } : x)));
   const move = (i: number, dir: 1 | -1) =>
@@ -99,7 +99,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
       .filter((d) => d.weekday !== weekday)
       .map((d) => ({ weekday: d.weekday, name: d.name, focus: d.focus || 'Custom', exercises: clean(d.exercises.map(fromPlan)) }));
     try {
-      await api('/plans/custom', { method: 'POST', body: { name: planName.trim(), days: [...others, edited].sort((a, b) => a.weekday - b.weekday) } });
+      await api('/plans/custom', { method: 'POST', as, body: { name: planName.trim(), days: [...others, edited].sort((a, b) => a.weekday - b.weekday) } });
       navigation.goBack();
     } catch (e) {
       setErr((e as Error).message);

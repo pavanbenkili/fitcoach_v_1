@@ -14,6 +14,8 @@ import type { Nav, Routes, Tabs } from './nav';
 import { Flip } from './components/motion';
 import { AdminScreen } from './screens/Admin';
 import { CoachScreen } from './screens/Coach';
+import { FocusScreen } from './screens/Focus';
+import { TrainerScreen } from './screens/Trainer';
 import { ExercisesScreen } from './screens/Exercises';
 import { HomeScreen } from './screens/Home';
 import { LoginScreen, RegisterScreen } from './screens/Auth';
@@ -28,7 +30,7 @@ import { WorkoutScreen } from './screens/Workout';
 const Stack = createNativeStackNavigator<Routes>();
 const Tab = createBottomTabNavigator<Tabs>();
 
-const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles', Admin: 'shield-checkmark' };
+const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles', Admin: 'shield-checkmark', Trainer: 'people' };
 
 function MainTabs({ navigation }: { navigation: Nav }) {
   const { colors: c, prefs } = usePrefs();
@@ -61,6 +63,7 @@ function MainTabs({ navigation }: { navigation: Nav }) {
       <Tab.Screen name="Exercises" component={ExercisesScreen} options={{ title: 'Moves' }} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="Coach" component={CoachScreen} />
+      {me?.user.isTrainer ? <Tab.Screen name="Trainer" component={TrainerScreen} /> : null}
       {me?.user.isAdmin ? <Tab.Screen name="Admin" component={AdminScreen} /> : null}
     </Tab.Navigator>
   );
@@ -104,6 +107,8 @@ function Root() {
             <Stack.Screen name="PlanEditor" component={PlanEditorScreen} options={{ title: 'Edit day' }} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="Setup" component={OnboardingScreen} options={{ title: 'Your setup' }} />
+            <Stack.Screen name="Focus" component={FocusScreen} options={{ title: 'Live workout' }} />
+            <Stack.Screen name="TraineeExercises" component={ExercisesScreen} options={{ title: 'Their exercises' }} />
           </>
         )}
       </Stack.Navigator>

@@ -73,7 +73,7 @@ export function AdminScreen() {
     setBusyId(null);
   }
 
-  const patch = (id: string, body: { isActive?: boolean; isAdmin?: boolean }) => () => api(`/admin/users/${id}`, { method: 'PATCH', body });
+  const patch = (id: string, body: { isActive?: boolean; isAdmin?: boolean; isTrainer?: boolean }) => () => api(`/admin/users/${id}`, { method: 'PATCH', body });
   const nameOf = (id: string | null) => (id ? list.find((u) => u.id === id)?.email ?? id.slice(0, 8) : 'System');
 
   if (!users.data && users.loading) return <Loading />;
@@ -115,6 +115,7 @@ export function AdminScreen() {
                     <Row style={{ gap: 6 }}>
                       <Badge label={u.isActive ? 'Active' : 'Inactive'} bg={u.isActive ? c.primarySoft : c.soft} />
                       {u.isAdmin ? <Badge label="Admin" bg={c.soft} /> : null}
+                      {u.isTrainer ? <Badge label="Trainer" bg={c.primarySoft} /> : null}
                     </Row>
                   </View>
                 </Row>
@@ -143,6 +144,11 @@ export function AdminScreen() {
                       name={u.isAdmin ? 'shield' : 'shield-outline'}
                       label={`${u.isAdmin ? 'Remove admin from' : 'Make admin'} ${u.email}`}
                       onPress={() => setAsking({ id: u.id, text: u.isAdmin ? 'Remove admin rights?' : 'Make this user an admin?', run: patch(u.id, { isAdmin: !u.isAdmin }) })}
+                    />
+                    <IconButton
+                      name={u.isTrainer ? 'barbell' : 'barbell-outline'}
+                      label={`${u.isTrainer ? 'Remove trainer access from' : 'Give trainer access to'} ${u.email}`}
+                      onPress={() => setAsking({ id: u.id, text: u.isTrainer ? 'Remove trainer access?' : 'Make this user a trainer?', run: patch(u.id, { isTrainer: !u.isTrainer }) })}
                     />
                     <IconButton
                       name="key"

@@ -20,6 +20,9 @@ import { Press, Rise, Swing, useMotionOn } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
+/** Set when a whole screen is shown inside another one (trainer tabs): no second scroll view. */
+export const Embedded = createContext(false);
+
 /** Lets the circular dial stop the page scrolling while a finger drags round the ring. */
 export const ScrollLock = createContext<(locked: boolean) => void>(() => {});
 export const useScrollLock = () => useContext(ScrollLock);
@@ -41,6 +44,15 @@ export function Screen({
 }) {
   const c = useColors();
   const [locked, setLocked] = useState(false);
+  const embedded = useContext(Embedded);
+  if (embedded) {
+    return (
+      <View style={{ gap: 12 }}>
+        {children}
+        {footer}
+      </View>
+    );
+  }
   return (
     <ScrollLock.Provider value={setLocked}>
       <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }} edges={edges}>

@@ -11,8 +11,9 @@ import { validateExerciseName } from '../lib/validate';
 const MUSCLES = ['chest', 'back', 'shoulders', 'biceps', 'triceps', 'quads', 'hamstrings', 'glutes', 'calves', 'core', 'cardio'];
 const GEAR = ['bodyweight', 'dumbbell', 'barbell', 'kettlebell', 'bands', 'cable_machine', 'smith_machine'];
 
-export function ExercisesScreen() {
-  const all = useFetch<Exercise[]>('/exercises');
+export function ExercisesScreen({ route }: { route?: { params?: { as?: string } } }) {
+  const as = route?.params?.as;
+  const all = useFetch<Exercise[]>('/exercises', as);
   const [muscle, setMuscle] = useState('chest');
   const [mine, setMine] = useState(false);
   const [q, setQ] = useState('');
@@ -49,6 +50,7 @@ export function ExercisesScreen() {
     if (bad) return setErr(bad);
     void run(async () => {
       await api('/exercises', {
+        as,
         body: { name: name.trim(), muscle, equipment: gear, weighted: gear !== 'bodyweight', difficulty: 'intermediate', defaultSets: rx.sets, defaultReps: rx.reps, defaultRestSeconds: rx.rest },
       });
       setName('');
@@ -105,12 +107,12 @@ export function ExercisesScreen() {
                 fields={fields(
                   e.name,
                   { sets: e.defaultSets, reps: e.defaultReps, rest: e.defaultRestSeconds },
-                  (p) => void run(() => api(`/exercises/${e.id}`, { method: 'PATCH', body: { defaultSets: p.sets, defaultReps: p.reps, defaultRestSeconds: p.rest } })),
+                  (p) => void run(() => api(`/exercises/${e.id}`, { method: 'PATCH', as, body: { defaultSets: p.sets, defaultReps: p.reps, defaultRestSeconds: p.rest } })),
                   e.type === 'steady_cardio' ? 'min' : e.metric === 'time' ? 'sec' : 'reps',
                 )}
               />
               <Muted>These fill in when you add this move to your plan.</Muted>
-              {e.custom ? <Button title="Delete exercise" variant="danger" busy={busy} onPress={() => void run(() => api(`/exercises/${e.id}`, { method: 'DELETE' }))} /> : null}
+              {e.custom ? <Button title="Delete exercise" variant="danger" busy={busy} onPress={() => void run(() => api(`/exercises/${e.id}`, { method: 'DELETE', as }))} /> : null}
             </>
           ) : null}
         </Card>

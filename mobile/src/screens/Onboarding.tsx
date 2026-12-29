@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { Button, Chip, Chips, Choice, Field, Muted, Notice, ProgressBar, Screen, T } from '../components/ui';
+import { useState, useEffect } from 'react';
+import { Button, Chip, Chips, Choice, Field, Muted, Notice, ProgressBar, Screen, T, Loading } from '../components/ui';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { CATEGORY_LABEL, GOALS, INJURY_AREAS, capitalize, cmToFtIn, ftInToCm, kgToLb, lbToKg } from '../lib/format';
 import { useFetch } from '../lib/hooks';
-import type { EquipmentItem, Experience, Goal } from '../lib/types';
+import type { EquipmentItem, Experience, Goal, Me } from '../lib/types';
 import { validateAge, validateName } from '../lib/validate';
 import type { Nav } from '../nav';
 
@@ -16,8 +16,23 @@ const LEVELS: { key: Experience; title: string; blurb: string }[] = [
 ];
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export function OnboardingScreen({ navigation }: { navigation: Nav }) {
+/** A user's own setup, or (with `as`) a trainer editing it for them. */
+export function OnboardingScreen({ navigation, route }: { navigation: Nav; route?: { params?: { as?: string } } }) {
   const { me, refresh } = useAuth();
+  const as = route?.params?.as;
+  if (as) return <TraineeSetup as={as} navigation={navigation} />;
+  return <Wizard navigation={navigation} me={me} refresh={refresh} />;
+}
+
+function TraineeSetup({ as, navigation }: { as: string; navigation: Nav }) {
+  const [me, setMe] = useState<Me | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => void api<Me>('/me', { as }).then(setMe).catch((e) => setError(e.message)), [as]);
+  if (!me) return error ? <Screen><Notice>{error}</Notice></Screen> : <Loading />;
+  return <Wizard navigation={navigation} me={me} refresh={async () => {}} as={as} />;
+}
+
+function Wizard({ navigation, me, refresh, as }: { navigation: Nav; me: Me | null; refresh: () => Promise<void>; as?: string }) {
   const p = me?.profile;
   const editing = !!p;
   const equipment = useFetch<EquipmentItem[]>('/equipment');
@@ -86,6 +101,7 @@ export function OnboardingScreen({ navigation }: { navigation: Nav }) {
     try {
       await api('/profile', {
         method: 'PUT',
+        as,
         body: {
           name: f.name.trim(),
           age: f.age ? Number(f.age) : undefined,
@@ -102,7 +118,7 @@ export function OnboardingScreen({ navigation }: { navigation: Nav }) {
         },
       });
       // Seed a weekly split from the profile; it can be edited on the Plan tab.
-      await api('/plans/generate', { method: 'POST' }).catch(() => {});
+      await api('/plans/generate', { method: 'POST', as }).catch(() => {});
       await refresh();
       if (editing) navigation.goBack();
     } catch (e) {

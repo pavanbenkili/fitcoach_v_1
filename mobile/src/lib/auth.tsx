@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, session } from './api';
+import { useLive } from './live';
 import { stopTimerNotice } from './notification';
 import type { Me } from './types';
 
@@ -38,6 +39,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     })();
   }, [refresh]);
+
+  const trainingNow = !!me?.trainingNow;
+  useLive(() => {
+    void api<{ trainerRun?: boolean } | null>('/workouts/active')
+      .then((s) => (!!s?.trainerRun !== trainingNow ? refresh() : null))
+      .catch(() => {});
+  }, !!me?.trainer);
 
   const signIn = async (token: string) => {
     await session.set(token);

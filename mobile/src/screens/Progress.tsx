@@ -6,10 +6,10 @@ import { useColors } from '../lib/prefs';
 import type { HistoryItem, ProgressSummary } from '../lib/types';
 import type { Nav } from '../nav';
 
-export function ProgressScreen({ navigation }: { navigation: Nav }) {
+export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: string }) {
   const c = useColors();
-  const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`);
-  const history = useFetch<HistoryItem[]>('/workouts?limit=10');
+  const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`, as);
+  const history = useFetch<HistoryItem[]>('/workouts?limit=10', as);
   const p = progress.data;
   if (!p && progress.loading) return <Loading />;
   const reload = () => {
@@ -93,7 +93,7 @@ export function ProgressScreen({ navigation }: { navigation: Nav }) {
         <T weight="800">Recent workouts</T>
         {history.error ? <Notice>{history.error}</Notice> : null}
         {(history.data ?? []).map((h) => (
-          <Button key={h.id} variant="secondary" title={`${h.name} · ${formatDate(h.completedAt)} · ${h.setsDone}/${h.setsTotal}`} onPress={() => navigation.navigate('Workout', { id: h.id })} />
+          <Button key={h.id} variant="secondary" title={`${h.name} · ${formatDate(h.completedAt)} · ${h.setsDone}/${h.setsTotal}`} disabled={!!as} onPress={() => navigation.navigate('Workout', { id: h.id })} />
         ))}
       </Card>
     </Screen>
