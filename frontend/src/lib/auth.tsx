@@ -1,7 +1,9 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { actingStore, type Acting } from './acting';
 import { api, tokenStore } from './api';
+import { useLive } from './live';
 import { applyThemePrefs, parseThemePrefs } from './theme';
 import type { Me } from './types';
 
@@ -11,6 +13,10 @@ interface AuthState {
   signIn: (token: string) => Promise<Me | null>;
   signOut: () => void;
   refresh: () => Promise<Me | null>;
+  /** The user a trainer is editing; `me` is then that user's data. */
+  acting: Acting | null;
+  startActing: (who: Acting) => Promise<void>;
+  stopActing: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -25,6 +31,7 @@ function syncThemeFromUser(me: Me | null) {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [acting, setActing] = useState<Acting | null>(null);
 
   const refresh = useCallback(async () => {
     if (!tokenStore.get()) {
@@ -32,9 +39,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
     try {
-      const data = await api<Me>('/me');
+      let data: Me;
+      try {
+        data = await api<Me>('/me');
+      } catch (e) {
+        // The user being edited has left: go back to the trainer's own account.
+        if (!actingStore.get() || (e as { status?: number }).status !== 403) throw e;
+        actingStore.set(null);
+        data = await api<Me>('/me');
+      }
+      setActing(actingStore.get());
       setMe(data);
-      syncThemeFromUser(data);
+      if (!actingStore.get()) syncThemeFromUser(data);
       return data;
     } catch {
       setMe(null);
@@ -52,8 +68,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('fitcoach:unauthorized', onExpired);
   }, []);
 
+  const startActing = useCallback(
+    async (who: Acting) => {
+      actingStore.set(who);
+      await refresh();
+    },
+    [refresh],
+  );
+
+  const stopActing = useCallback(async () => {
+    actingStore.set(null);
+    setActing(null);
+    await refresh();
+  }, [refresh]);
+
+  // A linked user: notice when the trainer starts or ends a workout.
+  const watching = !acting && me?.trainer?.id;
+  const trainingNow = !!me?.trainingNow;
+  useLive(() => {
+    void api<{ trainerRun?: boolean } | null>('/workouts/active')
+      .then((s) => (!!s?.trainerRun !== trainingNow ? refresh() : null))
+      .catch(() => {});
+  }, !!watching);
+
   const signIn = useCallback(
     async (token: string) => {
+      actingStore.set(null);
       tokenStore.set(token);
       return refresh();
     },
@@ -67,10 +107,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       void api('/auth/logout', { method: 'POST' }).catch(() => undefined);
     }
     tokenStore.clear();
+    actingStore.set(null);
+    setActing(null);
     setMe(null);
   }, []);
 
-  const value = useMemo(() => ({ me, loading, signIn, signOut, refresh }), [me, loading, signIn, signOut, refresh]);
+  const value = useMemo(
+    () => ({ me, loading, signIn, signOut, refresh, acting, startActing, stopActing }),
+    [me, loading, signIn, signOut, refresh, acting, startActing, stopActing],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

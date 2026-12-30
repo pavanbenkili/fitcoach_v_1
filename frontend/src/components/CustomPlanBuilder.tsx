@@ -67,12 +67,15 @@ export function CustomPlanBuilder({
   existing,
   /** When set, only this weekday is shown/edited (rest of week kept on save). */
   focusWeekday = null,
+  /** A trainer editing this user's plan. */
+  as,
 }: {
   open: boolean;
   onClose: () => void;
   onCreated: (plan: Plan) => void;
   existing?: Plan | null;
   focusWeekday?: number | null;
+  as?: string;
 }) {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
@@ -114,8 +117,8 @@ export function CustomPlanBuilder({
     setAddFor(null);
     setBusy(false);
     Promise.all([
-      api<Exercise[]>('/exercises'),
-      api<Me>('/me').catch(() => null),
+      api<Exercise[]>('/exercises', { as }),
+      api<Me>('/me', { as }).catch(() => null),
     ]).then(([exs, me]) => {
       setCatalogue(exs);
       setOwnedKeys(new Set(me?.equipment ?? []));
@@ -326,8 +329,8 @@ export function CustomPlanBuilder({
           })),
         })),
       };
-      await api<Plan>('/plans/custom', { method: 'POST', body });
-      const fresh = await api<Plan | null>('/plans/active');
+      await api<Plan>('/plans/custom', { method: 'POST', body, as });
+      const fresh = await api<Plan | null>('/plans/active', { as });
       if (!fresh) throw new Error('Plan saved but could not be loaded. Refresh the page.');
       onCreated(fresh);
       onClose();

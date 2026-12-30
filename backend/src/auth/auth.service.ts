@@ -177,6 +177,8 @@ export class AuthService implements OnModuleInit {
       font,
       isAdmin: !!user.isAdmin,
       isActive: !!user.isActive,
+      isTrainer: !!user.isTrainer,
+      trainerId: user.trainerId ?? null,
     };
   }
 

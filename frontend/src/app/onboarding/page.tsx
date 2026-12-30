@@ -3,7 +3,7 @@
 import { Activity, ArrowLeft, Building2, Dumbbell, Flame, HeartPulse, House, Zap } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Logo } from '@/components/Logo';
 import { RequireAuth } from '@/components/RequireAuth';
 import { Button, Chip, Field, inputClass, Notice, ProgressBar, Segmented, Spinner } from '@/components/ui';
@@ -126,8 +126,12 @@ export default function OnboardingPage() {
 }
 
 function Wizard() {
-  const { me, refresh } = useAuth();
+  const { me, refresh, acting } = useAuth();
   const router = useRouter();
+  // A trainer controls this user's setup.
+  useEffect(() => {
+    if (me?.trainingNow && !acting && me.profile) router.replace('/dashboard');
+  }, [me, acting, router]);
   const editing = !!me?.profile;
   const equipmentQuery = useFetch<EquipmentItem[]>('/equipment');
 

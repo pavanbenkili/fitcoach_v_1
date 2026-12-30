@@ -23,8 +23,8 @@ export class AdminService {
   }
 
   async updateUser(actorId: string, targetId: string, dto: UpdateUserFlagsDto) {
-    if (dto.isActive === undefined && dto.isAdmin === undefined) {
-      throw new BadRequestException('Provide isActive and/or isAdmin');
+    if (dto.isActive === undefined && dto.isAdmin === undefined && dto.isTrainer === undefined) {
+      throw new BadRequestException('Provide isActive, isAdmin or isTrainer');
     }
     const target = await this.users.findOneBy({ id: targetId });
     if (!target) throw new NotFoundException('User not found');
@@ -64,7 +64,23 @@ export class AdminService {
       });
     }
 
+    if (dto.isTrainer !== undefined && dto.isTrainer !== target.isTrainer) {
+      target.isTrainer = dto.isTrainer;
+      // A trainer cannot also be trained by someone else.
+      if (dto.isTrainer) target.trainerId = null;
+      await this.activity.write({
+        action: dto.isTrainer ? 'make_trainer' : 'revoke_trainer',
+        actorUserId: actorId,
+        targetUserId: target.id,
+        detail: dto.isTrainer ? 'Granted trainer access' : 'Removed trainer access',
+      });
+    }
+
     await this.users.save(target);
+    // Users must never stay locked under someone who can no longer train them.
+    if (!target.isTrainer || !target.isActive) {
+      await this.users.update({ trainerId: target.id }, { trainerId: null });
+    }
     return {
       ...this.auth.publicUser(target),
       createdAt: target.createdAt,

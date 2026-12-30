@@ -9,6 +9,10 @@ export class UpdateUserFlagsDto {
   @IsOptional()
   @IsBoolean()
   isAdmin?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isTrainer?: boolean;
 }
 
 export class ListLogsQueryDto {

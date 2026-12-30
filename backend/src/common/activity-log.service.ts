@@ -12,7 +12,11 @@ export type ActivityAction =
   | 'user_activate'
   | 'user_deactivate'
   | 'make_admin'
-  | 'revoke_admin';
+  | 'revoke_admin'
+  | 'make_trainer'
+  | 'revoke_trainer'
+  | 'trainer_link'
+  | 'trainer_unlink';
 
 @Injectable()
 export class ActivityLogService {

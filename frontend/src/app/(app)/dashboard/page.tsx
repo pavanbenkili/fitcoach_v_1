@@ -15,7 +15,8 @@ import { useFetch } from '@/lib/hooks';
 import type { PlanDay, ProgressSummary, TodayInfo } from '@/lib/types';
 
 export default function DashboardPage() {
-  const { me } = useAuth();
+  const { me, acting } = useAuth();
+  const locked = !!me?.trainingNow && !acting;
   const router = useRouter();
   const today = useFetch<TodayInfo>(`/plans/today?weekday=${localWeekday()}`);
   const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`);
@@ -54,9 +55,9 @@ export default function DashboardPage() {
               <Link href="/plan" className="btn-3d-primary pressable inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold text-on-primary">
                 Open plan
               </Link>
-              <Link href="/plan?design=1" className="btn-3d-secondary pressable inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
+              {!locked && <Link href="/plan?design=1" className="btn-3d-secondary pressable inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold">
                 Design myself
-              </Link>
+              </Link>}
             </div>
           }
         />
@@ -105,9 +106,11 @@ export default function DashboardPage() {
               <li className="py-1.5 text-xs text-muted">+{t.today.exercises.length - 6} more</li>
             )}
           </ul>
-          <Button size="md" className="mt-3 w-full" onClick={() => setStartDay(t.today!)} icon={<Play className="h-4 w-4" aria-hidden />}>
-            Review & start
-          </Button>
+          {!locked && (
+            <Button size="md" className="mt-3 w-full" onClick={() => setStartDay(t.today!)} icon={<Play className="h-4 w-4" aria-hidden />}>
+              Review & start
+            </Button>
+          )}
         </Surface>
       )}
 
@@ -125,7 +128,7 @@ export default function DashboardPage() {
                 </p>
               )}
             </div>
-            {t.next && (
+            {t.next && !locked && (
               <Button variant="secondary" size="sm" className="ml-auto shrink-0" onClick={() => setStartDay(t.next!)}>
                 Train
               </Button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/lib/auth';
 import { Check, ChevronDown, Plus, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
@@ -170,6 +171,8 @@ function RxEditors({
  * that auto-fill when adding exercises in the plan designer.
  */
 export function ExerciseCatalog() {
+  const { me, acting } = useAuth();
+  const locked = !!me?.trainingNow && !acting;
   const [tab, setTab] = useState<Tab>('library');
   const [available, setAvailable] = useState<Exercise[]>([]);
   const [mine, setMine] = useState<Exercise[]>([]);
@@ -388,7 +391,7 @@ export function ExerciseCatalog() {
       {err && <Notice>{err}</Notice>}
       {banner && <Notice tone="info">{banner}</Notice>}
 
-      {tab === 'mine' && (
+      {tab === 'mine' && !locked && (
         <div className="space-y-2 tile-3d rounded-2xl p-3">
           <p className="text-sm font-medium">Add my exercise</p>
           <label className="block">
@@ -540,7 +543,7 @@ export function ExerciseCatalog() {
                             </p>
                             <HowToButton className="mt-1.5" onClick={() => setHowto(ex)} />
                           </div>
-                          {ex.custom && tab === 'mine' && (
+                          {ex.custom && tab === 'mine' && !locked && (
                             <button
                               type="button"
                               aria-label={`Remove ${ex.name}`}
@@ -551,11 +554,13 @@ export function ExerciseCatalog() {
                             </button>
                           )}
                         </div>
-                        <RxEditors
-                          ex={ex}
-                          saving={savingId === ex.id}
-                          onSave={(patch) => saveRx(ex.id, patch)}
-                        />
+                        {locked ? (
+                          <p className="num mt-1 text-xs text-muted">
+                            {ex.defaultSets} sets · {ex.defaultReps} {ex.metric === 'time' ? 'sec' : 'reps'} · {ex.defaultRestSeconds}s rest
+                          </p>
+                        ) : (
+                          <RxEditors ex={ex} saving={savingId === ex.id} onSave={(patch) => saveRx(ex.id, patch)} />
+                        )}
                       </li>
                     ))}
                   </ul>

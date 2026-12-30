@@ -1,14 +1,14 @@
 'use client';
 
-import { CheckCircle2, Play, Timer, X } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { capitalize, prescription } from '@/lib/format';
 import type { Exercise, Plan, PlanDay, Session, WorkoutMode } from '@/lib/types';
 import { closeAllNumberPickers } from './CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from './ExerciseHowToSheet';
+import { TimerChoice } from './TimerChoice';
 import { Button, Notice } from './ui';
 
 export function StartWorkoutSheet({
@@ -41,7 +41,7 @@ export function StartWorkoutSheet({
       return;
     }
     closeAllNumberPickers();
-    setMode('normal');
+    setMode('auto');
     setErr(null);
     setBusy(false);
     setLoadingDay(true);
@@ -167,38 +167,7 @@ export function StartWorkoutSheet({
 
           <section>
             <p className="mb-2 text-sm font-medium">How do you want to train?</p>
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                aria-pressed={mode === 'auto'}
-                onClick={() => setMode('auto')}
-                className={cn(
-                  'rounded-2xl p-4 text-left ring-1 transition',
-                  mode === 'auto' ? 'bg-primary-soft ring-primary' : 'bg-surface ring-line/50',
-                )}
-              >
-                <Timer className="mb-2 h-5 w-5 text-primary" aria-hidden />
-                <p className="text-base font-semibold">Auto</p>
-                <p className="mt-1 text-xs leading-snug text-muted">
-                  Work and rest timers run automatically for each set.
-                </p>
-              </button>
-              <button
-                type="button"
-                aria-pressed={mode === 'normal'}
-                onClick={() => setMode('normal')}
-                className={cn(
-                  'rounded-2xl p-4 text-left ring-1 transition',
-                  mode === 'normal' ? 'bg-primary-soft ring-primary' : 'bg-surface ring-line/50',
-                )}
-              >
-                <CheckCircle2 className="mb-2 h-5 w-5 text-primary" aria-hidden />
-                <p className="text-base font-semibold">Normal</p>
-                <p className="mt-1 text-xs leading-snug text-muted">
-                  You mark each set complete when you are ready.
-                </p>
-              </button>
-            </div>
+            <TimerChoice mode={mode} onChange={setMode} />
           </section>
 
           {err && <Notice>{err}</Notice>}
@@ -215,7 +184,7 @@ export function StartWorkoutSheet({
             onClick={confirm}
             icon={<Play className="h-4 w-4" aria-hidden />}
           >
-            Accept day & start {mode === 'auto' ? 'auto' : 'normal'}
+            Accept day & start {mode === 'auto' ? 'with timer' : 'without timer'}
           </Button>
         </div>
       </div>

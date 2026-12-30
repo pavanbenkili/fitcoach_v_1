@@ -25,6 +25,11 @@ export class UpdateSetDto {
   completed?: boolean;
 }
 
+export class UpdateRestDto {
+  @IsInt() @Min(0) @Max(900)
+  restSeconds: number;
+}
+
 export class FinishWorkoutDto {
   @IsOptional() @IsString() @MaxLength(1000)
   notes?: string;

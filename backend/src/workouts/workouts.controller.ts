@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard, AuthUser, CurrentUser } from '../common/auth.guard';
-import { FinishWorkoutDto, StartWorkoutDto, UpdateSetDto } from './workouts.dto';
+import { FinishWorkoutDto, StartWorkoutDto, UpdateRestDto, UpdateSetDto } from './workouts.dto';
 import { WorkoutsService } from './workouts.service';
 
 @Controller('workouts')
@@ -32,7 +32,7 @@ export class WorkoutsController {
 
   @Post('start')
   start(@CurrentUser() user: AuthUser, @Body() dto: StartWorkoutDto) {
-    return this.svc.start(user.id, dto.planDayId, dto.mode ?? 'normal');
+    return this.svc.start(user.id, dto.planDayId, dto.mode ?? 'normal', user.byTrainer);
   }
 
   @Get(':id')
@@ -53,6 +53,26 @@ export class WorkoutsController {
   @Post(':id/exercises/:exerciseId/sets')
   addSet(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('exerciseId') exerciseId: string) {
     return this.svc.addSet(user.id, id, exerciseId);
+  }
+
+  @Delete(':id/sets/:setId')
+  removeSet(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('setId') setId: string) {
+    return this.svc.removeSet(user.id, id, setId);
+  }
+
+  @Patch(':id/exercises/:exerciseId/rest')
+  setRest(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('exerciseId') exerciseId: string,
+    @Body() dto: UpdateRestDto,
+  ) {
+    return this.svc.setRest(user.id, id, exerciseId, dto.restSeconds);
+  }
+
+  @Post(':id/exercises/:exerciseId')
+  addExercise(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('exerciseId') exerciseId: string) {
+    return this.svc.addExercise(user.id, id, exerciseId);
   }
 
   @Post(':id/finish')

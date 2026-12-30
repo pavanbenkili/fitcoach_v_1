@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/lib/auth';
 import { Check, Clock, MoreVertical, PenLine, Play, Plus, RefreshCw, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -151,6 +152,8 @@ function DayTable({ day, onHowTo }: { day: PlanDay; onHowTo: (ex: Exercise) => v
 
 export default function PlanPage() {
   const router = useRouter();
+  const { me, acting } = useAuth();
+  const locked = !!me?.trainingNow && !acting;
   const { data: plan, loading, error, setData } = useFetch<Plan | null>('/plans/active');
   const [customOpen, setCustomOpen] = useState(false);
   const [editWeekday, setEditWeekday] = useState<number | null>(null);
@@ -232,7 +235,7 @@ export default function PlanPage() {
       <PageTitle
         title="Your plan"
         subtitle={plan?.name ?? 'Edit one training day at a time'}
-        action={plan ? <DotsMenu items={planMenuItems} label="Plan actions" /> : undefined}
+        action={plan && !locked ? <DotsMenu items={planMenuItems} label="Plan actions" /> : undefined}
       />
       {(error || err) && (
         <div className="mb-4">
@@ -240,7 +243,7 @@ export default function PlanPage() {
         </div>
       )}
 
-      {reviewMode && plan && (
+      {reviewMode && plan && !locked && (
         <Surface className="mb-4 bg-primary-soft ring-1 ring-primary/30">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -288,7 +291,9 @@ export default function PlanPage() {
         </Surface>
       )}
 
-      {!plan ? (
+      {!plan && locked ? (
+        <EmptyState title="No plan yet" body="You can make one after your trainer ends this workout." />
+      ) : !plan ? (
         <EmptyState
           title="No plan yet"
           body="Generate a starter split, or build day by day yourself."
@@ -351,7 +356,7 @@ export default function PlanPage() {
                       </span>
                     </p>
                   </div>
-                  <DotsMenu
+                  {!locked && <DotsMenu
                     label={`${d.name} actions`}
                     items={[
                       {
@@ -365,7 +370,7 @@ export default function PlanPage() {
                         onClick: () => openEditDay(d.weekday),
                       },
                     ]}
-                  />
+                  />}
                 </div>
 
                 <div className="border-t border-line/50 px-2 py-2 sm:px-3 sm:py-3">
@@ -378,6 +383,7 @@ export default function PlanPage() {
       )}
 
       {mounted &&
+        !locked &&
         pickMode &&
         createPortal(
           <div
