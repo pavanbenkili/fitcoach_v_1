@@ -10,10 +10,11 @@ export interface Prefs {
   mode: 'system' | 'light' | 'dark';
   palette: Palette;
   powerSave: boolean;
+  pickerStyle: 'right' | 'bottom' | 'center';
 }
 
 const KEY = 'fitcoach_prefs';
-const DEFAULTS: Prefs = { mode: 'system', palette: 'lagoon', powerSave: false };
+const DEFAULTS: Prefs = { mode: 'system', palette: 'lagoon', powerSave: false, pickerStyle: 'right' };
 
 interface Value {
   prefs: Prefs;

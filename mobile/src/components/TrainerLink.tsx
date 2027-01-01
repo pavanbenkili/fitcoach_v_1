@@ -14,7 +14,7 @@ export function TrainerLink() {
   const trainer = me?.trainer;
 
   // While a code is on screen, watch for the trainer joining.
-  useLive(() => void refresh(), !!code && !trainer);
+  useLive(() => void refresh(true), !!code && !trainer);
 
   if (me?.user.isTrainer) return null;
 

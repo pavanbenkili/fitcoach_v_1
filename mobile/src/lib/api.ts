@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { activity } from './activity';
 import * as SecureStore from 'expo-secure-store';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://fitcoach-apiv1.duckdns.org';
@@ -41,9 +42,20 @@ interface Options {
   body?: unknown;
   /** A trainer acting for this user. */
   as?: string;
+  silent?: boolean;
+  loadingLabel?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const done = opts.silent ? () => {} : activity.begin(opts.loadingLabel ?? (opts.method === 'DELETE' ? 'Removing…' : opts.body !== undefined || opts.method === 'POST' || opts.method === 'PATCH' || opts.method === 'PUT' ? 'Saving…' : 'Loading…'));
+  try {
+    return await request<T>(path, opts);
+  } finally {
+    done();
+  }
+}
+
+async function request<T>(path: string, opts: Options): Promise<T> {
   const used = token;
   const abort = new AbortController();
   // The AI coach can take a while to answer.

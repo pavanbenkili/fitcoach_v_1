@@ -1,3 +1,4 @@
+import { MonthlyReport } from '../components/MonthlyReport';
 import { View } from 'react-native';
 import { Button, Card, Loading, Muted, Notice, ProgressBar, Row, Screen, Stat, T } from '../components/ui';
 import { formatDate, formatKg, tzOffset } from '../lib/format';
@@ -9,7 +10,7 @@ import type { Nav } from '../nav';
 export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: string }) {
   const c = useColors();
   const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`, as);
-  const history = useFetch<HistoryItem[]>('/workouts?limit=10', as);
+  const history = useFetch<HistoryItem[]>('/workouts?limit=100', as);
   const p = progress.data;
   if (!p && progress.loading) return <Loading />;
   const reload = () => {
@@ -26,7 +27,7 @@ export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: strin
     );
   }
   const weeks = p.weekly.slice(-8);
-  const most = Math.max(1, ...weeks.map((w) => w.volume || w.workouts));
+  const most = Math.max(1, ...weeks.map((w) => w.volume));
   const exercises = (p.charts?.byExercise ?? []).slice(0, 6);
   const topVolume = Math.max(1, ...exercises.map((e) => e.volume));
 
@@ -39,13 +40,14 @@ export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: strin
         <Stat label="Average rest" value={p.totals.avgRestSeconds ? `${p.totals.avgRestSeconds}s` : '-'} />
       </Row>
 
+      {history.data ? <MonthlyReport history={history.data} as={as}/> : history.error ? <Notice>{history.error}</Notice> : <Muted>Loading workout history…</Muted>}
       <Card>
         <T weight="800">Weekly volume</T>
         <Row style={{ alignItems: 'flex-end', height: 150, gap: 6 }}>
           {weeks.map((w) => (
             <View key={w.weekStart} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
               <Muted size={10}>{w.workouts || ''}</Muted>
-              <View style={{ width: '100%', height: Math.max(3, ((w.volume || w.workouts) / most) * 105), borderRadius: 6, backgroundColor: c.primary }} />
+              <View style={{ width: '100%', height: Math.max(3, ((w.volume) / most) * 105), borderRadius: 6, backgroundColor: c.primary }} />
               <Muted size={9} lines={1}>{w.label}</Muted>
             </View>
           ))}
@@ -92,7 +94,7 @@ export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: strin
       <Card>
         <T weight="800">Recent workouts</T>
         {history.error ? <Notice>{history.error}</Notice> : null}
-        {(history.data ?? []).map((h) => (
+        {(history.data ?? []).slice(0, 10).map((h) => (
           <Button key={h.id} variant="secondary" title={`${h.name} · ${formatDate(h.completedAt)} · ${h.setsDone}/${h.setsTotal}`} disabled={!!as} onPress={() => navigation.navigate('Workout', { id: h.id })} />
         ))}
       </Card>

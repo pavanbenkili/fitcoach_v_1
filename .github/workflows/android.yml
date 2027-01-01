@@ -25,7 +25,7 @@ jobs:
           java-version: 17
       - name: Install and type-check
         working-directory: mobile
-        run: npm ci && npx tsc --noEmit
+        run: npm ci && npm run test:logic && npx tsc --noEmit
       - name: Create the Android project
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install

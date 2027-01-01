@@ -11,6 +11,7 @@ import { Button, IconButton, Loading, Notice, type IconName } from './components
 import { AuthProvider, useAuth } from './lib/auth';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import type { Nav, Routes, Tabs } from './nav';
+import { ApiLoader } from './components/ApiLoader';
 import { Flip } from './components/motion';
 import { AdminScreen } from './screens/Admin';
 import { CoachScreen } from './screens/Coach';
@@ -122,6 +123,7 @@ export default function App() {
       <PrefsProvider>
         <AuthProvider>
           <Root />
+          <ApiLoader />
         </AuthProvider>
       </PrefsProvider>
     </SafeAreaProvider>

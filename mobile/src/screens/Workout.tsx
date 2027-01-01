@@ -4,7 +4,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as SecureStore from 'expo-secure-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, useWindowDimensions, View } from 'react-native';
-import { DialRow, type Unit } from '../components/Dial';
+import { DialRow, type DialField, type Unit } from '../components/Dial';
 import { HowTo } from '../components/HowTo';
 import { PHASE_COLOR, Ring, type Phase } from '../components/Ring';
 import { Button, Card, Field, IconButton, Loading, Muted, Notice, ProgressBar, Row, Screen, Stat, T } from '../components/ui';
@@ -13,21 +13,28 @@ import { useAuth } from '../lib/auth';
 import { TraineeLive } from './TraineeLive';
 import { clock, formatKg, unitFor } from '../lib/format';
 import { showTimerNotice, stopTimerNotice } from '../lib/notification';
+import { actualEdits } from '../lib/setRules';
+import { deviceData, readDayTargets, type DayTargets } from '../lib/setTargets';
 import { buzz, usePrefs } from '../lib/prefs';
 import type { Exercise, Session, SessionExercise, SetEntry } from '../lib/types';
 import type { Nav } from '../nav';
 
 /** A work or rest countdown. `pausedAt` freezes it; `pausedMs` is time already spent paused. */
 type Guide = { kind: 'work' | 'rest'; setId: string; startedAt: number; durationSec: number; pausedAt?: number; pausedMs?: number };
-type Draft = { weight: number | null; target: number; reps: number };
+type Draft = { weight: number | null; target: number; targetWeight: number | null; reps: number | null; repsOverride?: boolean; weightOverride?: boolean };
+const draftKey = (sessionId: string, setId: string) => `fitcoach_draft_${sessionId}_${setId}`;
 
 const elapsedOf = (g: Guide, now: number) => ((g.pausedAt ?? now) - g.startedAt - (g.pausedMs ?? 0)) / 1000;
 
-function draftOf(ex: SessionExercise, s: SetEntry, drafts: Record<string, Draft>): Draft {
-  if (drafts[s.id]) return drafts[s.id];
+function draftOf(ex: SessionExercise, s: SetEntry, drafts: Record<string, Draft>, targets: DayTargets): Draft {
+  if (!s.completed && drafts[s.id]) return drafts[s.id];
   const { factor } = unitFor(ex.exercise);
-  const target = Math.round((s.targetReps ?? s.repMax) / factor);
-  return { weight: s.actualWeightKg ?? s.targetWeightKg, target, reps: s.actualReps != null ? Math.round(s.actualReps / factor) : target };
+  const planned = targets[ex.exercise.id]?.[s.setNumber - 1];
+  const target = Math.round((s.completed ? s.targetReps : planned?.reps ?? s.targetReps ?? s.repMax) / factor);
+  // The old API pre-fills unfinished actual reps with the target. Do not
+  // interpret that prefill as an actual set; only explicit edits count.
+  const actual = s.completed || (s.actualReps != null && s.actualReps !== s.targetReps) ? s.actualReps : null;
+  return { weight: s.actualWeightKg, target, targetWeight: planned ? planned.weight : s.targetWeightKg, reps: actual != null && actual > 0 ? Math.round(actual / factor) : null };
 }
 
 function workSeconds(ex: SessionExercise, d: Draft): number {
@@ -96,7 +103,9 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   const [guide, setGuide] = useState<Guide | null>(null);
   const [restored, setRestored] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [log, setLog] = useState(false);
+  const [targets, setTargets] = useState<DayTargets>({});
+  const draftRef = useRef<Record<string, Draft>>({});
+  const [log, setLog] = useState(true);
   const [sheet, setSheet] = useState<'finish' | 'discard' | null>(null);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,7 +117,15 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   const load = useCallback(async () => {
     setErr(null);
     try {
-      setSession(await api<Session>(`/workouts/${id}`));
+      const result = await api<Session>(`/workouts/${id}`, { loadingLabel: 'Loading workout…' });
+      const stored = await Promise.all(queueOf(result).map(async ({ set }) => [set.id, await deviceData.get<Draft>(draftKey(id, set.id))] as const));
+      const nextDrafts: Record<string, Draft> = {};
+      for (const [setId, draft] of stored) if (draft) nextDrafts[setId] = draft;
+      const planTargets = result.planDayId ? await readDayTargets(result.planDayId, result.exercises.map(ex => ex.exercise.id)) : {};
+      draftRef.current = nextDrafts;
+      setDrafts(nextDrafts);
+      setTargets(planTargets);
+      setSession(result);
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -179,32 +196,37 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   }, []);
   const startWork = useCallback(
     (ex: SessionExercise, set: SetEntry) => {
-      begin('work', set.id, workSeconds(ex, draftOf(ex, set, drafts)));
-      setLog(false);
+      begin('work', set.id, workSeconds(ex, draftOf(ex, set, drafts, targets)));
+      setLog(true);
     },
-    [begin, drafts],
+    [begin, drafts, targets],
   );
 
-  async function patchSet(s: SetEntry, body: Record<string, unknown>) {
-    const next = await api<Session>(`/workouts/${id}/sets/${s.id}`, { method: 'PATCH', body });
+  async function patchSet(s: SetEntry, body: Record<string, unknown>, label = 'Saving set…') {
+    const next = await api<Session>(`/workouts/${id}/sets/${s.id}`, { method: 'PATCH', body, loadingLabel: label });
     setSession(next);
     return next;
   }
 
   async function completeSet(ex: SessionExercise, s: SetEntry) {
     if (saving.current || s.completed) return;
+    const d = draftOf(ex, s, draftRef.current, targets);
+    if (d.reps == null || d.reps <= 0 || (ex.exercise.weighted && d.weight == null)) {
+      setLog(true);
+      setErr(`Enter actual ${unitFor(ex.exercise).unit}${ex.exercise.weighted ? ' and weight' : ''} for ${ex.exercise.name}, set ${s.setNumber} before completing it.`);
+      return;
+    }
     saving.current = true;
     setBusy(true);
     setErr(null);
     try {
       const { factor } = unitFor(ex.exercise);
-      const d = draftOf(ex, s, drafts);
       const next = await patchSet(s, {
         targetReps: d.target * factor,
-        actualReps: Math.max(1, d.reps) * factor,
+        actualReps: d.reps * factor,
         completed: true,
         ...(ex.exercise.weighted ? { actualWeightKg: d.weight } : {}),
-      });
+      }, `Saving ${ex.exercise.name}…`);
       const rest = !isAuto || ex.exercise.type === 'interval_cardio' ? 0 : ex.restSeconds;
       if (rest > 0) begin('rest', s.id, rest);
       else {
@@ -222,12 +244,18 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   }
 
   async function undoSet(s: SetEntry) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     setErr(null);
     try {
       await patchSet(s, { completed: false });
       setGuide(null);
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
   }
 
@@ -256,7 +284,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
     if (guide.kind === 'rest') afterRest(guide.setId);
     else if (isAuto) {
       const hit = queueOf(session).find((x) => x.set.id === guide.setId);
-      if (hit) void completeSet(hit.ex, hit.set);
+      if (hit) setLog(true); // timer ending does not mean the set was actually performed
     }
   });
 
@@ -271,20 +299,39 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
       return { ...g, pausedAt: undefined, pausedMs: (g.pausedMs ?? 0) + Date.now() - g.pausedAt };
     });
 
-  async function saveField(ex: SessionExercise, s: SetEntry, field: 'target' | 'reps', value: number) {
-    setDrafts((p) => ({ ...p, [s.id]: { ...draftOf(ex, s, p), [field]: value } }));
-    try {
-      await patchSet(s, { [field === 'target' ? 'targetReps' : 'actualReps']: value * unitFor(ex.exercise).factor });
-    } catch (e) {
-      setErr((e as Error).message);
-    }
+  function saveField(ex: SessionExercise, s: SetEntry, field: 'reps' | 'weight', value: number | null) {
+    if (s.completed) return;
+    setErr(null);
+    const previous = draftRef.current;
+    const edits = actualEdits(ex.sets, s, row => draftOf(ex, ex.sets.find(item => item.id === row.id)!, previous, targets), field, value);
+    const next = { ...previous, ...edits };
+    draftRef.current = next;
+    setDrafts(next);
+    // Keep pending actual entries across app restarts; only completing a set
+    // sends its actual values to the server.
+    void Promise.all(Object.entries(edits).map(([setId, draft]) => deviceData.set(draftKey(id, setId), draft))).catch(() => setErr('Could not save the draft on this device. Keep this workout open until you log the set.'));
   }
 
   async function addSet(ex: SessionExercise) {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy(true);
     try {
-      setSession(await api<Session>(`/workouts/${id}/exercises/${ex.exercise.id}/sets`, { method: 'POST' }));
+      const next = await api<Session>(`/workouts/${id}/exercises/${ex.exercise.id}/sets`, { method: 'POST', loadingLabel: `Adding ${ex.exercise.name} set…` });
+      const added = next.exercises.find(x => x.exercise.id === ex.exercise.id)?.sets.at(-1);
+      if (added && !ex.sets.some(x => x.id === added.id)) {
+        const first = draftOf(ex, ex.sets[0], draftRef.current, targets);
+        const draft = { ...first, repsOverride: false, weightOverride: false };
+        draftRef.current = { ...draftRef.current, [added.id]: draft };
+        setDrafts(draftRef.current);
+        void deviceData.set(draftKey(id, added.id), draft).catch(() => {});
+      }
+      setSession(next);
     } catch (e) {
       setErr((e as Error).message);
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
   }
 
@@ -292,9 +339,10 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
     setBusy(true);
     setErr(null);
     try {
-      setSession(await api<Session>(`/workouts/${id}/finish`, { body: { notes: notes.trim() || undefined } }));
+      setSession(await api<Session>(`/workouts/${id}/finish`, { body: { notes: notes.trim() || undefined }, loadingLabel: 'Saving workout…' }));
       setGuide(null);
       setSheet(null);
+      void Promise.all(Object.keys(draftRef.current).map(setId => deviceData.remove(draftKey(id, setId)))).catch(() => {});
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -307,6 +355,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
       await api(`/workouts/${id}`, { method: 'DELETE' });
       await store.set(guideKey(id), null);
       stopTimerNotice();
+      void Promise.all(Object.keys(draftRef.current).map(setId => deviceData.remove(draftKey(id, setId)))).catch(() => {});
       navigation.goBack();
     } catch (e) {
       setErr((e as Error).message);
@@ -367,6 +416,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   const phase: Phase = guide ? guide.kind : current ? 'idle' : 'done';
   const upNext = guide?.kind === 'rest' ? nextSet(session, guide.setId) : null;
   const shownEx = guide?.kind === 'rest' ? upNext : current;
+  const activeSetId = guide?.kind === 'rest' ? undefined : current?.set.id;
   const label = paused ? 'PAUSED' : { work: left ? 'WORKING' : 'TIME’S UP', rest: 'RESTING', idle: !isAuto ? 'WORKOUT TIME' : setsDone ? 'READY' : 'GET READY', done: 'ALL SETS DONE' }[phase];
   const tint = PHASE_COLOR[phase];
   const ringSize = Math.min(width - 48, 320);
@@ -426,6 +476,17 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
       <ProgressBar value={setsTotal ? (setsDone / setsTotal) * 100 : 0} />
       {err ? <Notice>{err}</Notice> : null}
 
+      {log ? <Card>
+        <Row>
+          <View style={{ flex: 1 }}>
+            <T weight="800">{shownEx?.ex.exercise.name ?? 'All sets done'}</T>
+            <Muted>{shownEx ? `Set ${shownEx.set.setNumber} of ${shownEx.ex.sets.length} · ${label.toLowerCase()}` : label}</Muted>
+          </View>
+          <T size={26} weight="800" color={tint}>{guide ? clock(left) : <Elapsed since={session.startedAt} />}</T>
+        </Row>
+        {phase === 'work' && !left ? <Muted>Time is up. Enter your actual results, then complete the set.</Muted> : null}
+      </Card> : null}
+
       {!log ? (
         <View style={{ alignItems: 'center', gap: 14, paddingTop: 8 }}>
           <Float active={!!guide && !paused}>
@@ -442,8 +503,8 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
               {phase === 'rest' ? <Muted>UP NEXT</Muted> : null}
               <T size={22} weight="800" center>{shownEx.ex.exercise.name}</T>
               <Muted>
-                Set {shownEx.set.setNumber} of {shownEx.ex.sets.length} · {draftOf(shownEx.ex, shownEx.set, drafts).target} {unitFor(shownEx.ex.exercise).unit}
-                {shownEx.ex.exercise.weighted && draftOf(shownEx.ex, shownEx.set, drafts).weight != null ? ` · ${draftOf(shownEx.ex, shownEx.set, drafts).weight} kg` : ''}
+                Set {shownEx.set.setNumber} of {shownEx.ex.sets.length} · {draftOf(shownEx.ex, shownEx.set, drafts, targets).target} {unitFor(shownEx.ex.exercise).unit}
+                {shownEx.ex.exercise.weighted && draftOf(shownEx.ex, shownEx.set, drafts, targets).targetWeight != null ? ` · ${draftOf(shownEx.ex, shownEx.set, drafts, targets).targetWeight} kg target` : ''}
               </Muted>
               <Button title="How to" variant="ghost" icon="help-circle-outline" onPress={() => setHowto(shownEx.ex.exercise)} />
             </View>
@@ -459,29 +520,41 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
                 <T weight="800" style={{ flex: 1 }}>{ex.exercise.name}</T>
                 <IconButton name="help" label={`How to ${ex.exercise.name}`} onPress={() => setHowto(ex.exercise)} />
               </Row>
+              <Row style={{ gap: 5 }}>
+                <Muted size={10} style={{ width: 22 }}>SET</Muted>
+                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TARGET {r.unit.toUpperCase()}</Muted>
+                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>ACTUAL</Muted>
+                {ex.exercise.weighted ? <>
+                  <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TGT KG</Muted>
+                  <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>KG</Muted>
+                </> : null}
+                <View style={{ width: 36 }}/>
+              </Row>
               {ex.sets.map((s) => {
-                const d = draftOf(ex, s, drafts);
-                const name = `${ex.exercise.name} set ${s.setNumber}`;
+                const d = draftOf(ex, s, drafts, targets);
+                const name = `${ex.exercise.name} · Set ${s.setNumber}`;
+                const isCurrent = s.id === activeSetId;
+                const fields: DialField[] = [
+                  { ...r, label: `${name} target`, value: d.target, disabled: true, onChange: () => {} },
+                  { ...r, label: `${name} actual`, value: d.reps, disabled: s.completed, allowClear: true, onChange: n => saveField(ex, s, 'reps', n) },
+                  ...(ex.exercise.weighted ? [
+                    { label: `${name} target weight`, unit: 'kg' as const, value: d.targetWeight, disabled: true, onChange: () => {} },
+                    { label: `${name} actual weight`, unit: 'kg' as const, value: d.weight, min: 0, max: 300, step: 2.5, disabled: s.completed, allowClear: true as const, onChange: (n: number | null) => saveField(ex, s, 'weight', n) },
+                  ] : []),
+                ];
                 return (
-                  <View key={s.id} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 8 }}>
-                    <DialRow
-                      leading={<T weight="800" style={{ width: 18, marginBottom: 20 }}>{s.setNumber}</T>}
-                      fields={[
-                        { ...r, label: `Target, ${name}`, caption: 'Target', value: d.target, onChange: (n) => void saveField(ex, s, 'target', n) },
-                        ...(ex.exercise.weighted
-                          ? [{ label: `Weight, ${name}`, caption: 'Kg', unit: 'kg' as const, value: d.weight, min: 0, max: 300, step: 2.5, disabled: s.completed, onChange: (n: number) => setDrafts((p) => ({ ...p, [s.id]: { ...draftOf(ex, s, p), weight: n } })) }]
-                          : []),
-                        { ...r, label: `Actual, ${name}`, caption: 'Done', value: d.reps, onChange: (n) => void saveField(ex, s, 'reps', n) },
-                      ]}
-                      trailing={
-                        <View style={{ marginBottom: 10 }}>
-                          <IconButton name="checkmark" label={s.completed ? `Undo ${name}` : `Complete ${name}`} active={s.completed} onPress={() => void (s.completed ? undoSet(s) : completeSet(ex, s))} />
-                        </View>
-                      }
+                  <View key={s.id} style={{ borderTopWidth: 1, borderColor: isCurrent ? c.primary : c.line, paddingVertical: 5, backgroundColor: isCurrent ? c.primarySoft : c.surface, borderRadius: 8 }}>
+                    <DialRow captions={false}
+                      leading={<T weight="800" color={isCurrent ? c.primary : c.ink} style={{ width: 22, textAlign: 'center' }}>{s.setNumber}</T>}
+                      fields={fields}
+                      trailing={<View style={{ width: 36, alignItems: 'center' }}>
+                        {s.completed || isCurrent ? <IconButton name="checkmark" label={s.completed ? `Undo ${name}` : `Complete ${name}`} active={s.completed} onPress={() => void (s.completed ? undoSet(s) : completeSet(ex, s))} /> : null}
+                      </View>}
                     />
                   </View>
                 );
               })}
+              <Muted size={11}>Set 1 copies actuals to untouched sets. Confirm each set separately.</Muted>
               {!isAuto ? <Button title="Add set" icon="add" variant="ghost" onPress={() => void addSet(ex)} /> : null}
             </Card>
           );

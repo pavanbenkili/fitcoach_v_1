@@ -14,7 +14,7 @@ export function TraineeLive({ id, trainer }: { id: string; trainer: string }) {
 
   const load = useCallback(async () => {
     try {
-      setData({ session: await api<Session>(`/workouts/${id}`), at: Date.now() });
+      setData({ session: await api<Session>(`/workouts/${id}`, { silent: true }), at: Date.now() });
       setError(null);
     } catch (e) {
       const gone = e instanceof ApiError && e.status === 404;

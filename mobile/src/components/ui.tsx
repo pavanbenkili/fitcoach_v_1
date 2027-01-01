@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { tap, useColors } from '../lib/prefs';
+import { LiftLoader } from './ApiLoader';
 import { Press, Rise, Swing, useMotionOn } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -252,7 +253,7 @@ export function Loading() {
   const c = useColors();
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: c.bg }}>
-      <ActivityIndicator size="large" color={c.primary} />
+      <LiftLoader />
     </View>
   );
 }

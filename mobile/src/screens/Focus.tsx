@@ -217,23 +217,23 @@ function Sets({
           ) : null}
           {ex.sets.map((s) => {
             const name = `${ex.exercise.name} set ${s.setNumber}`;
-            const tick = s.completed || s.id === workingId || !timed;
+            const tick = s.completed || s.id === workingId;
             return (
               <View key={s.id} style={{ gap: 4 }}>
                 <DialRow
                   leading={<T weight="800" style={{ width: 18, marginBottom: 20 }}>{s.setNumber}</T>}
                   fields={fields(ex, s)}
                   trailing={
-                    <View style={{ marginBottom: 10 }}>
-                      <IconButton
-                        name={tick ? 'checkmark' : 'play'}
-                        label={s.completed ? `Undo ${name}` : tick ? `Complete ${name}` : `Move to ${name}`}
+                    <View style={{ width: 40, marginBottom: 10 }}>
+                      {tick ? <IconButton
+                        name="checkmark"
+                        label={s.completed ? `Undo ${name}` : `Complete ${name}`}
                         active={s.completed}
                         onPress={() => {
                           if (s.completed) send(`${base}/sets/${s.id}`, 'PATCH', { completed: false });
-                          else void act(tick ? 'doneSet' : 'startSet', { setId: s.id });
+                          else void act('doneSet', { setId: s.id });
                         }}
-                      />
+                      /> : null}
                     </View>
                   }
                 />

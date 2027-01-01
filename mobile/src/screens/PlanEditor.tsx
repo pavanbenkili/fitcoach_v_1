@@ -1,9 +1,12 @@
+import { View } from 'react-native';
 import { useEffect, useState } from 'react';
 import { DialRow } from '../components/Dial';
 import { Button, Card, Field, IconButton, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
 import { api } from '../lib/api';
 import { capitalize, WEEKDAYS_LONG } from '../lib/format';
 import type { Exercise, Me, Plan, PlanExercise } from '../lib/types';
+import { editTarget, makeTargets, readDayTargets, writeDayTargets, type DayTargets, type PlannedSet } from '../lib/setTargets';
+import { useColors } from '../lib/prefs';
 import { validatePlanName } from '../lib/validate';
 import type { Nav } from '../nav';
 
@@ -13,6 +16,8 @@ interface Item {
   muscle: string;
   sets: number;
   targetReps: number;
+  weighted: boolean;
+  targets: PlannedSet[];
   restSeconds: number;
   /** Cardio is stored in seconds but picked in minutes. */
   factor: number;
@@ -26,14 +31,21 @@ const item = (e: Exercise, sets: number, targetReps: number, restSeconds: number
   muscle: e.muscle,
   sets,
   targetReps,
+  weighted: e.weighted,
+  targets: makeTargets(sets, targetReps),
   restSeconds,
   unit: unitOf(e),
   factor: unitOf(e) === 'min' ? 60 : 1,
 });
-const fromPlan = (pe: PlanExercise) => item(pe.exercise, pe.sets, pe.targetReps ?? pe.repMax, pe.restSeconds);
+const fromPlan = (pe: PlanExercise, targets: DayTargets = {}) => ({
+  ...item(pe.exercise, pe.sets, pe.targetReps ?? pe.repMax, pe.restSeconds),
+  targets: makeTargets(pe.sets, pe.targetReps ?? pe.repMax, targets[pe.exercise.id]),
+});
 
 export function PlanEditorScreen({ route, navigation }: { route: { params: { weekday: number; as?: string } }; navigation: Nav }) {
   const { weekday, as } = route.params;
+  const c = useColors();
+  const [extras, setExtras] = useState<Record<string, DayTargets>>({});
   const [plan, setPlan] = useState<Plan | null>(null);
   const [ready, setReady] = useState(false);
   const [catalogue, setCatalogue] = useState<Exercise[]>([]);
@@ -50,7 +62,10 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
 
   useEffect(() => {
     Promise.all([api<Plan | null>('/plans/active', { as }), api<Exercise[]>('/exercises', { as }), api<Me>('/me', { as })])
-      .then(([p, exercises, me]) => {
+      .then(async ([p, exercises, me]) => {
+        const entries = await Promise.all((p?.days ?? []).map(async d => [d.id, await readDayTargets(d.id, d.exercises.map(pe => pe.exercise.id))] as const));
+        const stored = Object.fromEntries(entries);
+        setExtras(stored);
         setPlan(p);
         setCatalogue(exercises);
         setOwned(me.equipment);
@@ -59,7 +74,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
         if (day) {
           setDayName(day.name);
           setFocus(day.focus || 'Custom');
-          setItems(day.exercises.map(fromPlan));
+          setItems(day.exercises.map(pe => fromPlan(pe, stored[day.id])));
         }
         setReady(true);
       })
@@ -70,6 +85,9 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
   }, [weekday, as]);
 
   const patch = (i: number, p: Partial<Item>) => setItems((list) => list.map((x, n) => (n === i ? { ...x, ...p } : x)));
+  const editSet = <K extends 'reps' | 'weight'>(i: number, n: number, field: K, value: PlannedSet[K]) =>
+    setItems(list => list.map((x, j) => j === i ? { ...x, targets: editTarget(x.targets, n, field, value) } : x));
+  const changeCount = (i: number, sets: number) => setItems(list => list.map((x, j) => j === i ? { ...x, sets, targets: makeTargets(sets, x.targetReps, x.targets) } : x));
   const move = (i: number, dir: 1 | -1) =>
     setItems((list) => {
       const next = [...list];
@@ -92,14 +110,22 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
     if (bad) return setErr(bad);
     setBusy(true);
     setErr(null);
-    const clean = (list: Item[]) => list.map(({ exerciseId, sets, targetReps, restSeconds }) => ({ exerciseId, sets, targetReps: Math.max(1, Math.round(targetReps)), restSeconds }));
+    const clean = (list: Item[]) => list.map(({ exerciseId, sets, targets, restSeconds }) => ({ exerciseId, sets, targetReps: Math.max(1, Math.round(targets[0].reps)), restSeconds }));
     const edited = { weekday, name: dayName.trim() || WEEKDAYS_LONG[weekday], focus: focus.trim() || 'Custom', exercises: clean(items) };
     // The API takes the whole week, so the other days are sent back unchanged.
     const others = (plan?.days ?? [])
       .filter((d) => d.weekday !== weekday)
-      .map((d) => ({ weekday: d.weekday, name: d.name, focus: d.focus || 'Custom', exercises: clean(d.exercises.map(fromPlan)) }));
+      .map((d) => ({ weekday: d.weekday, name: d.name, focus: d.focus || 'Custom', exercises: clean(d.exercises.map(pe => fromPlan(pe, extras[d.id]))) }));
     try {
-      await api('/plans/custom', { method: 'POST', as, body: { name: planName.trim(), days: [...others, edited].sort((a, b) => a.weekday - b.weekday) } });
+      const saved = await api<Plan>('/plans/custom', { method: 'POST', as, loadingLabel: 'Saving workout plan…', body: { name: planName.trim(), days: [...others, edited].sort((a, b) => a.weekday - b.weekday) } });
+      // The API creates new day IDs on save; carry the custom rows to the new IDs.
+      await Promise.all(saved.days.map(d => {
+        const old = plan?.days.find(day => day.weekday === d.weekday);
+        const targets = d.weekday === weekday
+          ? Object.fromEntries(items.map(x => [x.exerciseId, x.targets]))
+          : old ? extras[old.id] ?? {} : {};
+        return writeDayTargets(d.id, targets);
+      }));
       navigation.goBack();
     } catch (e) {
       setErr((e as Error).message);
@@ -140,19 +166,23 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
           <DialRow
             fields={[
               { label: `${x.name} rest`, caption: 'Rest', unit: 'sec', value: x.restSeconds, min: 0, max: 300, step: 5, onChange: (restSeconds) => patch(i, { restSeconds }) },
-              { label: `${x.name} sets`, caption: 'Sets', unit: 'sets', value: x.sets, min: 1, max: 10, onChange: (sets) => patch(i, { sets }) },
-              {
-                label: `${x.name} ${x.unit}`,
-                caption: x.unit === 'reps' ? 'Reps' : 'Time',
-                unit: x.unit,
-                value: Math.round(x.targetReps / x.factor),
-                min: 1,
-                max: x.unit === 'reps' ? 50 : x.unit === 'sec' ? 300 : 120,
-                step: x.unit === 'sec' ? 5 : 1,
-                onChange: (n) => patch(i, { targetReps: n * x.factor }),
-              },
+              { label: `${x.name} sets`, caption: 'Sets', unit: 'sets', value: x.sets, min: 1, max: 10, onChange: (sets) => changeCount(i, sets) },
             ]}
           />
+          <Row style={{ gap: 5, marginTop: 4 }}>
+            <Muted size={10} style={{ width: 26 }}>SET</Muted>
+            <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TARGET {x.unit.toUpperCase()}</Muted>
+            {x.weighted ? <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TARGET KG</Muted> : null}
+          </Row>
+          {x.targets.map((target, n) => (
+            <View key={n} style={{ borderTopWidth: 1, borderColor: c.line, paddingTop: 5 }}>
+              <DialRow captions={false} leading={<T weight="800" style={{ width: 26 }}>{n + 1}</T>} fields={[
+                { label: `${x.name} · Set ${n + 1} target`, unit: x.unit, value: Math.round(target.reps / x.factor), min: 1, max: x.unit === 'reps' ? 50 : x.unit === 'sec' ? 300 : 120, step: x.unit === 'sec' ? 5 : 1, onChange: v => editSet(i, n, 'reps', v * x.factor) },
+                ...(x.weighted ? [{ label: `${x.name} · Set ${n + 1} target weight`, unit: 'kg' as const, value: target.weight, min: 0, max: 300, step: 2.5, allowClear: true as const, onChange: (v: number | null) => editSet(i, n, 'weight', v) }] : []),
+              ]}/>
+            </View>
+          ))}
+          <Muted size={11}>Set 1 copies to untouched sets. Individual edits are kept.</Muted>
         </Card>
       ))}
 

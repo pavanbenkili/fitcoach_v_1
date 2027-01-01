@@ -61,6 +61,14 @@ export function ProfileScreen({ navigation }: { navigation: Nav }) {
         </Chips>
       </Card>
 
+      <Card>
+        <T weight="800">Workout picker</T>
+        <Muted>Choose the number editor that feels most comfortable.</Muted>
+        <Chips>
+          {(['right', 'bottom', 'center'] as const).map(mode => <Chip key={mode} label={mode === 'right' ? 'Right arc' : mode === 'bottom' ? 'Bottom sheet' : 'Center popup'} selected={prefs.pickerStyle === mode} onPress={() => set({ pickerStyle: mode })} />)}
+        </Chips>
+      </Card>
+
       {p ? (
         <Card>
           <T weight="800">Your setup</T>

@@ -67,7 +67,7 @@ export function useTrainees() {
   const load = useCallback(async () => {
     const seen = version.current;
     try {
-      const list = await api<Trainee[]>('/trainer/trainees');
+      const list = await api<Trainee[]>('/trainer/trainees', { silent: true });
       if (seen === version.current) {
         setRows(list.map((t) => ({ ...t, receivedAt: Date.now() })));
         setErr(null);
