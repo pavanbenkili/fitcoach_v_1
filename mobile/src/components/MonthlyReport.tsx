@@ -6,7 +6,7 @@ import { formatDate, unitFor } from '../lib/format';
 import { exerciseReports, monthPeriod, monthVisits, type ExerciseReport, type Period, type Visit } from '../lib/report';
 import { useColors } from '../lib/prefs';
 import type { HistoryItem, Session } from '../lib/types';
-import { LiftLoader } from './ApiLoader';
+import { DelayedLiftLoader } from './ApiLoader';
 import { Button, Card, IconButton, Muted, Notice, Row, T } from './ui';
 
 const num = (n: number | null) => n == null ? '—' : Number(n.toFixed(1)).toLocaleString();
@@ -57,7 +57,7 @@ export function MonthlyReport({ history, as }: { history: HistoryItem[]; as?: st
       {offset < 0 ? <IconButton name="chevron-forward" label="Next month" onPress={() => setOffset(v => Math.min(0, v + 1))}/> : <View style={{ width: 40 }}/>}
     </Row>
     {truncated ? <Notice tone="info">Report covers the latest 100 workouts; earlier workouts may be missing.</Notice> : null}
-    {error ? <><Notice>{error}</Notice><Button title="Retry report" onPress={() => setRetry(x => x + 1)} variant="secondary" /></> : !sessions ? <View style={{ padding: 20 }}><LiftLoader label="Preparing monthly report…"/></View> : !reports.length ? <Muted>No completed exercise sets in these months.</Muted> : <>
+    {error ? <><Notice>{error}</Notice><Button title="Retry report" onPress={() => setRetry(x => x + 1)} variant="secondary" /></> : !sessions ? <View style={{ padding: 20 }}><DelayedLiftLoader label="Preparing monthly report…"/></View> : !reports.length ? <Muted>No completed exercise sets in these months.</Muted> : <>
       <Row style={{ gap: 8 }}>
         <View style={{ flex: 1, padding: 12, borderRadius: 12, backgroundColor: c.soft }}>
           <Muted>Workouts</Muted>

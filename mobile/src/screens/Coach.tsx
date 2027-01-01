@@ -1,3 +1,4 @@
+import { useDelayedBusy } from '../components/ApiLoader';
 import { Swing } from '../components/motion';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, ScrollView, TextInput, View, type ScrollViewInstance } from 'react-native';
@@ -18,6 +19,7 @@ export function CoachScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const showSending = useDelayedBusy(sending);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const scroll = useRef<ScrollViewInstance>(null);
@@ -99,7 +101,7 @@ export function CoachScreen() {
             ))}
           </View>
         ))}
-        {sending ? <ActivityIndicator color={c.primary} /> : null}
+        {showSending ? <ActivityIndicator color={c.primary} /> : null}
       </ScrollView>
       {error ? <View style={{ paddingHorizontal: 12 }}><Notice>{error}</Notice></View> : null}
       <Row style={{ padding: 12, borderTopWidth: 1, borderColor: c.line }}>

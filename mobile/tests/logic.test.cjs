@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { makeTargets, editTarget, actualEdits } = require('../node_modules/.cache/fitcoach-tests/setRules.js');
 const { exerciseReports, monthPeriod, monthVisits } = require('../node_modules/.cache/fitcoach-tests/report.js');
-const { activity } = require('../node_modules/.cache/fitcoach-tests/activity.js');
+const { activity, LOADER_DELAY_MS } = require('../node_modules/.cache/fitcoach-tests/activity.js');
 
 test('first plan set copies per-field to untouched sets, clear respects overrides', () => {
   let rows = makeTargets(4, 10);
@@ -48,11 +48,55 @@ test('monthly comparison uses completed sets, weighted averages, and real data o
   assert.equal(report.visits.length,2);
 });
 
-test('loader stays active until last concurrent foreground request ends', () => {
-  const a=activity.begin('Loading plan…'),b=activity.begin('Loading workout…');
-  assert.equal(activity.getSnapshot(),'Loading workout…');
+test('fast requests stay invisible even after completion', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const finish = activity.begin('Fast request');
+  t.mock.timers.tick(LOADER_DELAY_MS - 1);
+  assert.equal(activity.getSnapshot(), '');
+  finish();
+  t.mock.timers.tick(10);
+  assert.equal(activity.getSnapshot(), '');
+});
+
+test('slow requests appear exactly at the two-second threshold', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const finish = activity.begin('Slow request');
+  t.mock.timers.tick(1999);
+  assert.equal(activity.getSnapshot(), '');
+  t.mock.timers.tick(1);
+  assert.equal(activity.getSnapshot(), 'Slow request');
+  finish();
+  assert.equal(activity.getSnapshot(), '');
+});
+
+test('overlapping requests have independent grace periods and close correctly', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const a = activity.begin('Loading plan…');
+  t.mock.timers.tick(2000);
+  assert.equal(activity.getSnapshot(), 'Loading plan…');
+  const fast = activity.begin('Fast background request');
+  t.mock.timers.tick(500);
+  assert.equal(activity.getSnapshot(), 'Loading plan…');
+  fast();
+  const b = activity.begin('Loading workout…');
+  t.mock.timers.tick(1999);
+  assert.equal(activity.getSnapshot(), 'Loading plan…');
+  t.mock.timers.tick(1);
+  assert.equal(activity.getSnapshot(), 'Loading workout…');
   b();
-  assert.equal(activity.getSnapshot(),'Loading plan…');
+  assert.equal(activity.getSnapshot(), 'Loading plan…');
   a();
-  assert.equal(activity.getSnapshot(),'');
+  assert.equal(activity.getSnapshot(), '');
+});
+
+test('a newer fast request does not keep an older slow popup open', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const a = activity.begin('Slow');
+  t.mock.timers.tick(2000);
+  const b = activity.begin('Fast');
+  a();
+  assert.equal(activity.getSnapshot(), '');
+  b();
+  t.mock.timers.tick(2000);
+  assert.equal(activity.getSnapshot(), '');
 });

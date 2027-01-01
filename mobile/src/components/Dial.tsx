@@ -41,6 +41,7 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
   const safe = useSafeAreaInsets();
   const { label, value, unit, min = 1, max = 50, step = 1 } = field;
   const [raw, setRaw] = useState(value == null ? '' : String(value));
+  const committed = useRef(false);
   const picker = prefs.pickerStyle;
   const right = picker === 'right';
   const bottom = picker === 'bottom';
@@ -49,9 +50,17 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
   const clamp = (n: number) => Math.round(Math.min(max, Math.max(min, n)) * 100) / 100;
   const choose = (n: number) => { tap(); setRaw(String(clamp(n))); };
   const nudge = (dir: number) => choose(parsed == null || !Number.isFinite(parsed) ? min : parsed + dir);
+  const commit = (selected: number | null) => {
+    if (committed.current || (selected === null && !field.allowClear)) return;
+    committed.current = true;
+    tap();
+    onClose();
+    if (selected !== null) field.onChange(selected);
+    else if (field.allowClear) field.onChange(null);
+  };
   const save = () => {
-    if (valid && parsed != null) { onClose(); field.onChange(parsed); }
-    else if (parsed === null && field.allowClear) { onClose(); field.onChange(null); }
+    if (valid && parsed != null) commit(parsed);
+    else if (parsed === null && field.allowClear) commit(null);
   };
   const panelWidth = Math.min(width - (right ? 34 : 24), 400);
   const arcWidth = Math.min(panelWidth - 32, 252);
@@ -89,7 +98,7 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
                 {smallButton('+', () => nudge(1))}
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
-                {presets.map(n => <View key={n}>{smallButton(String(n), () => choose(n), parsed === n)}</View>)}
+                {presets.map(n => <View key={n}>{smallButton(String(n), () => commit(n), parsed === n)}</View>)}
               </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Pressable accessibilityRole="button" onPress={() => { tap(); setRaw(''); }} style={{ flex: 1, padding: 13, backgroundColor: c.soft, borderRadius: 14, alignItems: 'center' }}><Text style={{ color: c.ink, fontWeight: '700' }}>Clear</Text></Pressable>

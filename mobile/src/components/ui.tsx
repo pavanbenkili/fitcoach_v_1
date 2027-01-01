@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { tap, useColors } from '../lib/prefs';
-import { LiftLoader } from './ApiLoader';
+import { DelayedLiftLoader, useDelayedBusy } from './ApiLoader';
 import { Press, Rise, Swing, useMotionOn } from './motion';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -144,6 +144,7 @@ export function Button({
   const fg = variant === 'primary' ? c.onPrimary : variant === 'danger' ? '#fff' : c.ink;
   const raised = useMotionOn() && variant !== 'ghost';
   const [pressed, setPressed] = useState(false);
+  const showBusy = useDelayedBusy(!!busy);
   return (
     <Press
       accessibilityRole="button"
@@ -162,7 +163,7 @@ export function Button({
         style,
       ]}
     >
-      {busy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
+      {showBusy ? <ActivityIndicator color={fg} /> : icon ? <Ionicons name={icon} size={18} color={fg} /> : null}
       <Text style={{ color: fg, fontSize: 15, fontWeight: '700' }}>{title}</Text>
     </Press>
   );
@@ -253,7 +254,7 @@ export function Loading() {
   const c = useColors();
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, backgroundColor: c.bg }}>
-      <LiftLoader />
+      <DelayedLiftLoader />
     </View>
   );
 }
