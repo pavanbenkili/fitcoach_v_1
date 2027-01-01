@@ -29,14 +29,42 @@ jobs:
       - name: Create the Android project
         working-directory: mobile
         run: npx expo prebuild --platform android --no-install
+      # Reuse official Gradle distributions and resolved dependencies on later builds.
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.ref != 'refs/heads/mobile-app' && github.ref != 'refs/heads/main' }}
+          build-scan-publish: false
       # Signed with the template's debug key: fine for installing directly, not for the Play Store.
       - name: Build APK
+        shell: bash
         working-directory: mobile/android
         env:
           EXPO_PUBLIC_API_URL: ${{ vars.API_URL || 'https://fitcoach-apiv1.duckdns.org' }}
         run: |
+          set -euo pipefail
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          log=$(mktemp)
+          trap 'rm -f "$log"' EXIT
+          # Resolve temporary plugin portal / Maven failures without changing app dependencies.
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt of 3"
+            args=()
+            if (( attempt > 1 )); then
+              args+=(--refresh-dependencies)
+            fi
+            if ./gradlew assembleRelease --no-daemon --stacktrace "${args[@]}" 2>&1 | tee "$log"; then
+              exit 0
+            else
+              status=$?
+            fi
+            if (( attempt == 3 )) || ! grep -Eiq 'Plugin .* was not found|could not resolve plugin artifact|could not resolve all (files|dependencies|artifacts)|could not (GET|HEAD)|read timed out|connection reset|connection timed out|temporary failure in name resolution|HTTP (429|50[0234])' "$log"; then
+              exit "$status"
+            fi
+            echo "::warning::Gradle dependency resolution failed; retrying in $((attempt * 20)) seconds."
+            sleep "$((attempt * 20))"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: FitCoach-apk
