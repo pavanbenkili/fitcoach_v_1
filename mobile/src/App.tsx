@@ -12,7 +12,6 @@ import { AuthProvider, useAuth } from './lib/auth';
 import { PrefsProvider, usePrefs } from './lib/prefs';
 import type { Nav, Routes, Tabs } from './nav';
 import { ApiLoader } from './components/ApiLoader';
-import { Flip } from './components/motion';
 import { AdminScreen } from './screens/Admin';
 import { CoachScreen } from './screens/Coach';
 import { FocusScreen } from './screens/Focus';
@@ -34,7 +33,7 @@ const Tab = createBottomTabNavigator<Tabs>();
 const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles', Admin: 'shield-checkmark', Trainer: 'people' };
 
 function MainTabs({ navigation }: { navigation: Nav }) {
-  const { colors: c, prefs } = usePrefs();
+  const { colors: c } = usePrefs();
   const { me } = useAuth();
   return (
     <Tab.Navigator
@@ -42,26 +41,27 @@ function MainTabs({ navigation }: { navigation: Nav }) {
         animation: 'none',
         headerStyle: { backgroundColor: c.bg },
         headerShadowVisible: false,
-        headerTitleStyle: { fontWeight: '800' },
+        headerTitleStyle: { fontWeight: '800', fontSize: 20 },
         headerRight: () => (
           <View style={{ marginRight: 12 }}>
             <IconButton name="person" label="Profile" onPress={() => navigation.navigate('Profile')} />
           </View>
         ),
         tabBarIcon: ({ color, size, focused }) => (
-          <Flip flipKey={String(focused)}>
-            <Ionicons name={ICONS[route.name]} size={focused ? size + 3 : size} color={color} />
-          </Flip>
+          <View style={{ backgroundColor: focused ? c.primarySoft : 'transparent', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}>
+            <Ionicons name={ICONS[route.name]} size={focused ? size + 1 : size} color={color} />
+          </View>
         ),
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.muted,
         tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line },
+        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
         tabBarHideOnKeyboard: true,
       })}
     >
-      <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Today' }} />
+      <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Home', headerTitle: 'FitCoach' }} />
       <Tab.Screen name="Plan" component={PlanScreen} />
-      <Tab.Screen name="Exercises" component={ExercisesScreen} options={{ title: 'Moves' }} />
+      <Tab.Screen name="Exercises" component={ExercisesScreen} options={{ title: 'Library' }} />
       <Tab.Screen name="Progress" component={ProgressScreen} />
       <Tab.Screen name="Coach" component={CoachScreen} />
       {me?.user.isTrainer ? <Tab.Screen name="Trainer" component={TrainerScreen} /> : null}

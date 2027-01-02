@@ -63,11 +63,11 @@ export function Screen({
             <ScrollView
               scrollEnabled={!locked}
               keyboardShouldPersistTaps="handled"
-              contentContainerStyle={{ padding: 16, paddingBottom: 32, gap: 12 }}
+              contentContainerStyle={{ padding: 16, paddingBottom: 24, gap: 14 }}
               refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.primary} /> : undefined}
             >
               {Children.toArray(children).map((child, i) => (
-                <Rise key={isValidElement(child) ? child.key : i} delay={Math.min(i, 8) * 70}>
+                <Rise key={isValidElement(child) ? child.key : i} delay={Math.min(i, 3) * 25}>
                   {child}
                 </Rise>
               ))}
@@ -114,8 +114,8 @@ export const Muted = (p: Omit<ComponentProps<typeof T>, 'color'>) => {
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useColors();
-  const depth = useMotionOn() ? 5 : 1;
-  return <View style={[{ backgroundColor: c.surface, borderRadius: 20, padding: 14, borderWidth: 1, borderBottomWidth: depth, borderColor: c.line, gap: 8 }, style]}>{children}</View>;
+  const depth = useMotionOn() ? 2 : 1;
+  return <View style={[{ backgroundColor: c.surface, borderRadius: 18, padding: 14, borderWidth: 1, borderBottomWidth: depth, borderColor: c.line, gap: 8 }, style]}>{children}</View>;
 }
 
 export const Row = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => (
@@ -158,8 +158,8 @@ export function Button({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
-        { borderBottomWidth: raised ? 4 : 0, borderColor: 'rgba(0,0,0,0.28)' },
-        { minHeight: 48, borderRadius: 999, paddingHorizontal: 18, backgroundColor: bg, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
+        { borderBottomWidth: raised ? 2 : 0, borderColor: 'rgba(0,0,0,0.28)' },
+        { minHeight: 48, borderRadius: 14, paddingHorizontal: 18, backgroundColor: bg, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', opacity: disabled ? 0.45 : pressed ? 0.8 : 1 },
         style,
       ]}
     >
@@ -180,7 +180,7 @@ export function IconButton({ name, label, onPress, color, active }: { name: Icon
         tap();
         onPress();
       }}
-      style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.primary : c.soft }}
+      style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: active ? c.primary : c.soft }}
     >
       <Ionicons name={name} size={20} color={active ? c.onPrimary : color ?? c.ink} />
     </Press>
@@ -272,7 +272,7 @@ export function Stat({ label, value }: { label: string; value: string | number }
   return (
     <Card style={{ flexGrow: 1, flexBasis: '45%', gap: 2 }}>
       <Muted>{label}</Muted>
-      <T size={22} weight="800">{value}</T>
+      <T size={25} weight="800" style={{ fontVariant: ['tabular-nums'] }}>{value}</T>
     </Card>
   );
 }

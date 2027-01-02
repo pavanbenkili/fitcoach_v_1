@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { DialRow } from '../components/Dial';
 import { Button, Card, Field, IconButton, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
@@ -147,7 +148,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
       footer={
         <>
           {err ? <Notice>{err}</Notice> : null}
-          <Button title="Save day" busy={busy} onPress={save} />
+          <Button title="Save targets" icon="checkmark" busy={busy} onPress={save} />
         </>
       }
     >
@@ -158,7 +159,8 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
       {items.map((x, i) => (
         <Card key={x.exerciseId}>
           <Row style={{ gap: 4 }}>
-            <T weight="700" style={{ flex: 1 }}>{x.name}</T>
+            <View style={{ width: 38, height: 38, borderRadius: 11, backgroundColor:c.primarySoft, alignItems:"center", justifyContent:"center" }}><Ionicons name="barbell" size={22} color={c.primary}/></View>
+            <View style={{ flex:1 }}><T weight="800">{x.name}</T><Muted size={11}>{x.sets} sets · {capitalize(x.muscle)}</Muted></View>
             <IconButton name="arrow-up" label={`Move ${x.name} up`} onPress={() => move(i, -1)} />
             <IconButton name="arrow-down" label={`Move ${x.name} down`} onPress={() => move(i, 1)} />
             <IconButton name="trash" label={`Remove ${x.name}`} onPress={() => setItems((l) => l.filter((_, n) => n !== i))} />
@@ -182,7 +184,7 @@ export function PlanEditorScreen({ route, navigation }: { route: { params: { wee
               ]}/>
             </View>
           ))}
-          <Muted size={11}>Set 1 copies to untouched sets. Individual edits are kept.</Muted>
+          <View style={{padding:12, borderRadius:11, backgroundColor:c.primarySoft, gap:4}}><T size={12} weight="800" color={c.primary}>Smart copy</T><Muted size={11}>Set 1 fills untouched sets. Individual edits are kept.</Muted></View>
         </Card>
       ))}
 

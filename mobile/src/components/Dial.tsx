@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, PanResponder, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { tap, usePrefs } from '../lib/prefs';
 
@@ -24,8 +24,8 @@ export function DialRow({ fields, leading, trailing, captions = true }: { fields
         <View key={f.caption ?? f.label} style={{ flex: 1, minWidth: 0, gap: 3 }}>
           {captions && f.caption ? <Text numberOfLines={1} style={{ color: c.muted, fontSize: 10, textAlign: 'center', fontWeight: '700' }}>{f.caption.toUpperCase()}</Text> : null}
           <Pressable accessibilityRole="button" accessibilityLabel={`${f.label}: ${f.value ?? 'empty'} ${f.unit}`} disabled={f.disabled} onPress={() => { tap(); setOpen(i); }}
-            style={{ height: 44, borderRadius: 10, borderWidth: 1, borderColor: c.line, backgroundColor: f.disabled ? c.surface : c.soft, alignItems: 'center', justifyContent: 'center' }}>
-            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: f.disabled ? c.muted : c.ink, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{f.value ?? '—'}</Text>
+            style={{ height: 44, borderRadius: 9, borderWidth: f.disabled ? 0 : 1, borderColor: c.line, backgroundColor: f.disabled ? 'transparent' : c.soft, alignItems: 'center', justifyContent: 'center' }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: f.disabled ? c.muted : c.ink, fontSize: 16, fontWeight: f.disabled ? '500' : '800', fontVariant: ['tabular-nums'] }}>{f.value ?? '—'}</Text>
           </Pressable>
         </View>
       ))}
@@ -62,8 +62,8 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
     if (valid && parsed != null) commit(parsed);
     else if (parsed === null && field.allowClear) commit(null);
   };
-  const panelWidth = Math.min(width - (right ? 34 : 24), 400);
-  const arcWidth = Math.min(panelWidth - 32, 252);
+  const panelWidth = Math.min(bottom ? width : right ? Math.max(250, width * .72) : width - 32, 420);
+  const arcWidth = Math.min(panelWidth - 32, right ? 174 : bottom ? 190 : 212);
   const presets = PRESETS[unit].filter(n => n >= min && n <= max);
   const smallButton = (title: string, onPress: () => void, selected = false) => (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={{ minHeight: 42, minWidth: 42, paddingHorizontal: 10, borderRadius: 10, backgroundColor: selected ? c.primary : c.soft, alignItems: 'center', justifyContent: 'center' }}>
@@ -74,8 +74,8 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
     <Modal transparent visible animationType={prefs.powerSave ? 'none' : bottom ? 'slide' : 'fade'} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={{ flex: 1, justifyContent: bottom ? 'flex-end' : 'center', alignItems: right ? 'flex-end' : 'center' }}>
-          <Pressable accessibilityLabel="Cancel picker" onPress={onClose} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: 0, backgroundColor: '#00000088' }} />
-          <View accessibilityViewIsModal style={{ width: panelWidth, maxHeight: height - safe.top - safe.bottom - 24, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 24, borderTopRightRadius: right ? 0 : 24, borderBottomRightRadius: right ? 0 : 24, padding: 16, paddingBottom: bottom ? Math.max(16, safe.bottom) : 16, gap: 12, elevation: 12 }}>
+          <Pressable accessibilityLabel="Cancel picker" onPress={onClose} style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: 0, backgroundColor: '#00000099' }} />
+          <View accessibilityViewIsModal style={{ width: panelWidth, maxHeight: height - safe.top - safe.bottom - 24, backgroundColor: c.surface, borderColor: c.line, borderWidth: 1, borderRadius: 24, borderTopRightRadius: right ? 0 : 24, borderBottomRightRadius: right || bottom ? 0 : 24, borderBottomLeftRadius: bottom ? 0 : 24, padding: 16, paddingBottom: bottom ? Math.max(16, safe.bottom) : 16, gap: 12, elevation: 12 }}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1 }}>
@@ -84,17 +84,18 @@ function Picker({ field, onClose }: { field: DialField; onClose: () => void }) {
                 </View>
                 {smallButton('✕', onClose)}
               </View>
-              <View style={{ alignItems: 'center' }}>
+              <View style={{ alignItems: 'center', justifyContent: 'center', flexDirection: right ? 'row-reverse' : 'column' }}>
                 <ArcPicker mode={picker} size={arcWidth} ratio={valid && parsed != null && max > min ? (parsed - min) / (max - min) : 0}
                   onPick={ratio => choose(ratio >= 1 ? max : min + Math.round(ratio * (max - min) / step) * step)} />
-              </View>
-              <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10 }}>
-                {smallButton('−', () => nudge(-1))}
-                <View style={{ flex: 1, alignItems: 'center' }}>
+                <View style={{ position: right ? 'relative' : 'absolute', top: right ? undefined : bottom ? arcWidth * .24 : arcWidth * .32, alignItems: 'center', width: right ? Math.min(92,panelWidth - arcWidth * .62 - 32) : 105 }}>
                   <TextInput accessibilityLabel={`${label} numeric input`} value={raw} selectTextOnFocus keyboardType={unit === 'kg' ? 'decimal-pad' : 'number-pad'} onChangeText={v => setRaw(v.replace(unit === 'kg' ? /[^0-9.]/g : /[^0-9]/g, '').slice(0, 7))}
-                    placeholder="—" placeholderTextColor={c.muted} style={{ color: c.ink, fontSize: 34, fontWeight: '800', minWidth: 85, maxWidth: '100%', textAlign: 'center', padding: 0 }} />
-                  <Text style={{ color: c.muted, fontSize: 11, fontWeight: '700' }}>{unit.toUpperCase()}</Text>
+                    placeholder="—" placeholderTextColor={c.muted} style={{ color: c.ink, fontSize: 38, fontWeight: '800', width: '100%', textAlign: 'center', padding: 0, fontVariant: ['tabular-nums'] }} />
+                  <Text style={{ color: c.muted, fontSize: 10, fontWeight: '700' }}>{unit.toUpperCase()}</Text>
                 </View>
+              </View>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                {smallButton('−', () => nudge(-1))}
+                <Text style={{ color:c.muted, fontSize:11, flex:1, textAlign:'center' }}>Tap a preset to save</Text>
                 {smallButton('+', () => nudge(1))}
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6 }}>
@@ -147,10 +148,10 @@ function ArcPicker({ mode, size, ratio, onPick }: { mode: 'right' | 'bottom' | '
   return <View {...responder.panHandlers} style={{ width: w, height: h }}>
     <View pointerEvents="none">
       <Svg width={w} height={h}>
-        <Path d={arc(1)} fill="none" stroke={c.soft} strokeWidth={14} strokeLinecap="round"/>
-        {Array.from({ length: 21 }, (_, i) => { const a = point(start + sweep * i / 20, r - 12); const b = point(start + sweep * i / 20, r - (i % 5 === 0 ? 20 : 16)); return <Line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={c.muted} strokeWidth={1.5}/>; })}
-        {ratio > 0 ? <Path d={arc(ratio)} fill="none" stroke={c.primary} strokeWidth={14} strokeLinecap="round"/> : null}
-        <Circle cx={knob.x} cy={knob.y} r={10} fill={c.surface} stroke={c.primary} strokeWidth={4}/>
+        <Path d={arc(1)} fill="none" stroke={c.line} strokeWidth={10} strokeLinecap="round"/>
+        
+        {ratio > 0 ? <Path d={arc(ratio)} fill="none" stroke={c.primary} strokeWidth={10} strokeLinecap="round"/> : null}
+        <Circle cx={knob.x} cy={knob.y} r={6} fill={c.primary} stroke={c.surface} strokeWidth={2}/>
       </Svg>
     </View>
   </View>;

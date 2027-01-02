@@ -1,5 +1,9 @@
 // Generated from the website's globals.css so both apps share the same colour themes.
 export const PALETTES = {
+  forge: {
+    light: { bg: '#F1F4ED', surface: '#FFFFFF', soft: '#E5EBDD', line: '#CED8CA', ink: '#182019', muted: '#57695C', primary: '#396A20', primarySoft: '#E0EDD1', onPrimary: '#FFFFFF', accent: '#376DB7', danger: '#B74747' },
+    dark: { bg: '#111713', surface: '#1B231D', soft: '#29362B', line: '#344237', ink: '#F2F6EE', muted: '#A2B2A4', primary: '#C5F46D', primarySoft: '#2D402A', onPrimary: '#17210F', accent: '#83AAFF', danger: '#FF9189' },
+  },
   lagoon: {
     light: { bg: '#edf1f2', surface: '#f7f9f9', soft: '#e3e9eb', line: '#d3dcdf', ink: '#1d2b33', muted: '#5b6d75', primary: '#2f6f7e', primarySoft: '#d6e8ec', onPrimary: '#f7f9f9', accent: '#c9822f', danger: '#b8574f' },
     dark: { bg: '#12191d', surface: '#192227', soft: '#212c32', line: '#2b3940', ink: '#e4ecef', muted: '#8fa2aa', primary: '#6db8c8', primarySoft: '#1c3a42', onPrimary: '#0e161a', accent: '#e3a15f', danger: '#e87d73' },

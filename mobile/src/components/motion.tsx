@@ -35,9 +35,9 @@ export function Rise({ children, delay = 0, style }: { children: ReactNode; dela
           opacity: v.interpolate({ inputRange: [0, 0.6], outputRange: [0, 1], extrapolate: 'clamp' }),
           transform: [
             { perspective: 900 },
-            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) },
-            { rotateX: v.interpolate({ inputRange: [0, 1], outputRange: ['-42deg', '0deg'] }) },
-            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) },
+            { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [9, 0] }) },
+            { rotateX: v.interpolate({ inputRange: [0, 1], outputRange: ['-5deg', '0deg'] }) },
+            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) },
           ],
         },
       ]}
@@ -55,7 +55,7 @@ export function Swing({ children }: { children: ReactNode }) {
     useCallback(() => {
       if (!on) return v.setValue(1);
       v.setValue(0);
-      const a = Animated.timing(v, { toValue: 1, duration: 420, easing: Easing.out(Easing.cubic), useNativeDriver: true });
+      const a = Animated.timing(v, { toValue: 1, duration: 200, easing: Easing.out(Easing.cubic), useNativeDriver: true });
       a.start();
       return () => {
         a.stop();
@@ -67,12 +67,12 @@ export function Swing({ children }: { children: ReactNode }) {
     <Animated.View
       style={{
         flex: 1,
-        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.15, 1] }),
+        opacity: v.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] }),
         transform: [
           { perspective: 1200 },
-          { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [70, 0] }) },
-          { rotateY: v.interpolate({ inputRange: [0, 1], outputRange: ['-24deg', '0deg'] }) },
-          { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) },
+          { translateX: v.interpolate({ inputRange: [0, 1], outputRange: [9, 0] }) },
+          { rotateY: v.interpolate({ inputRange: [0, 1], outputRange: ['-3deg', '0deg'] }) },
+          { scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }) },
         ],
       }}
     >
@@ -175,8 +175,8 @@ export function Press({ style, onPressIn, onPressOut, ...props }: Omit<Pressable
         {
           transform: [
             { perspective: 700 },
-            { rotateX: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '16deg'] }) },
-            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.95] }) },
+            { rotateX: v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '3deg'] }) },
+            { scale: v.interpolate({ inputRange: [0, 1], outputRange: [1, 0.985] }) },
           ],
         },
       ]}

@@ -33,6 +33,9 @@ export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: strin
 
   return (
     <Screen onRefresh={reload}>
+      <Muted>Your training, in numbers</Muted>
+      {history.data ? <MonthlyReport history={history.data} as={as}/> : history.error ? <Notice>{history.error}</Notice> : <Muted>Loading workout history…</Muted>}
+      <T size={16} weight="800">All-time totals</T>
       <Row style={{ flexWrap: 'wrap' }}>
         <Stat label="Workouts" value={p.totals.workouts} />
         <Stat label="Week streak" value={p.weekStreak} />
@@ -40,7 +43,7 @@ export function ProgressScreen({ navigation, as }: { navigation: Nav; as?: strin
         <Stat label="Average rest" value={p.totals.avgRestSeconds ? `${p.totals.avgRestSeconds}s` : '-'} />
       </Row>
 
-      {history.data ? <MonthlyReport history={history.data} as={as}/> : history.error ? <Notice>{history.error}</Notice> : <Muted>Loading workout history…</Muted>}
+
       <Card>
         <T weight="800">Weekly volume</T>
         <Row style={{ alignItems: 'flex-end', height: 150, gap: 6 }}>

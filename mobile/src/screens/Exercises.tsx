@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useColors } from '../lib/prefs';
 import { DialRow } from '../components/Dial';
 import { HowTo } from '../components/HowTo';
 import { Button, Card, Chip, Chips, Field, IconButton, Loading, Muted, Notice, Row, Screen, T } from '../components/ui';
@@ -13,6 +16,7 @@ const GEAR = ['bodyweight', 'dumbbell', 'barbell', 'kettlebell', 'bands', 'cable
 
 export function ExercisesScreen({ route }: { route?: { params?: { as?: string } } }) {
   const as = route?.params?.as;
+  const c = useColors();
   const all = useFetch<Exercise[]>('/exercises', as);
   const [muscle, setMuscle] = useState('chest');
   const [mine, setMine] = useState(false);
@@ -68,6 +72,7 @@ export function ExercisesScreen({ route }: { route?: { params?: { as?: string } 
   return (
     <Screen onRefresh={() => void all.reload()}>
       {all.error || err ? <Notice>{err ?? all.error}</Notice> : null}
+      <T size={23} weight="800">Exercise library</T>
       <Field label="Search" value={q} onChangeText={setQ} placeholder="Name, muscle or equipment" />
       <Chips>
         <Chip label="All moves" selected={!mine} onPress={() => setMine(false)} />
@@ -94,7 +99,8 @@ export function ExercisesScreen({ route }: { route?: { params?: { as?: string } 
       {list.map((e) => (
         <Card key={e.id}>
           <Row>
-            <T weight="700" style={{ flex: 1 }}>{e.name}</T>
+            <View style={{width:44,height:44,borderRadius:12,backgroundColor:c.primarySoft,alignItems:'center',justifyContent:'center'}}><Ionicons name={e.type==='steady_cardio'||e.type==='interval_cardio'?'walk':'barbell'} color={c.primary} size={24}/></View>
+            <View style={{flex:1,gap:3}}><T size={10} weight="800" color={c.primary}>{capitalize(e.muscle).toUpperCase()}</T><T weight="800">{e.name}</T></View>
             <IconButton name="help" label={`How to ${e.name}`} onPress={() => setHowto(e)} />
             <IconButton name={open === e.id ? 'chevron-up' : 'options'} label={`Defaults for ${e.name}`} onPress={() => setOpen(open === e.id ? null : e.id)} />
           </Row>

@@ -14,7 +14,13 @@ export interface Prefs {
 }
 
 const KEY = 'fitcoach_prefs';
-const DEFAULTS: Prefs = { mode: 'system', palette: 'lagoon', powerSave: false, pickerStyle: 'right' };
+const DEFAULTS: Prefs = { mode: 'dark', palette: 'forge', powerSave: false, pickerStyle: 'bottom' };
+const DESIGN_VERSION = 2;
+function persist(prefs: Prefs) {
+  const raw = JSON.stringify({ ...prefs, designVersion: DESIGN_VERSION });
+  if (Platform.OS === 'web') localStorage.setItem(KEY, raw);
+  else void SecureStore.setItemAsync(KEY, raw).catch(() => {});
+}
 
 interface Value {
   prefs: Prefs;
@@ -32,7 +38,13 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const raw = Platform.OS === 'web' ? localStorage.getItem(KEY) : await SecureStore.getItemAsync(KEY);
-        if (raw) setPrefs((p) => ({ ...p, ...JSON.parse(raw) }));
+        if (raw) {
+          const saved = JSON.parse(raw);
+          // Apply the commissioned design once; retain picker and power settings.
+          const next: Prefs = { ...DEFAULTS, ...saved, ...(saved.designVersion !== DESIGN_VERSION ? { palette: 'forge', mode: 'dark' } : {}) };
+          setPrefs(next);
+          persist(next);
+        }
       } catch {
         /* keep defaults */
       }
@@ -42,7 +54,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Value>(() => {
     // Power saving forces a true-black dark theme: OLED screens switch those pixels off.
     const dark = prefs.powerSave || (prefs.mode === 'system' ? system === 'dark' : prefs.mode === 'dark');
-    const base: Colors = PALETTES[prefs.palette]?.[dark ? 'dark' : 'light'] ?? PALETTES.lagoon.light;
+    const base: Colors = PALETTES[prefs.palette]?.[dark ? 'dark' : 'light'] ?? PALETTES.forge.dark;
     return {
       prefs,
       dark,
@@ -50,9 +62,7 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
       set: (patch) =>
         setPrefs((p) => {
           const next = { ...p, ...patch };
-          const raw = JSON.stringify(next);
-          if (Platform.OS === 'web') localStorage.setItem(KEY, raw);
-          else void SecureStore.setItemAsync(KEY, raw);
+          persist(next);
           return next;
         }),
     };

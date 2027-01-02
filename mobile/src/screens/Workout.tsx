@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { ForgeArt } from '../components/ForgeArt';
 import { Flip, Float, Spin } from '../components/motion';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as SecureStore from 'expo-secure-store';
@@ -106,6 +107,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
   const [targets, setTargets] = useState<DayTargets>({});
   const draftRef = useRef<Record<string, Draft>>({});
   const [log, setLog] = useState(true);
+  const [showOtherExercises, setShowOtherExercises] = useState(false);
   const [sheet, setSheet] = useState<'finish' | 'discard' | null>(null);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -397,13 +399,22 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
           const done = ex.sets.filter((s) => s.completed);
           return done.length ? (
             <Card key={ex.exercise.id}>
-              <T weight="700">{ex.exercise.name}</T>
-              {done.map((s) => (
-                <Muted key={s.id}>
-                  Set {s.setNumber}: {Math.round((s.actualReps ?? 0) / factor)} {unit}
-                  {ex.exercise.weighted && s.actualWeightKg != null ? ` × ${s.actualWeightKg} kg` : ''}
-                </Muted>
-              ))}
+              <T size={18} weight="800">{ex.exercise.name}</T>
+              <Muted>{done.length} of {ex.sets.length} sets completed</Muted>
+              <Row style={{gap:5}}>
+                {['SET', `TGT ${unit.toUpperCase()}`, `ACT ${unit.toUpperCase()}`, ...(ex.exercise.weighted ? ['TGT KG','ACT KG'] : [])].map(h=><Muted key={h} size={10} weight="700" style={{flex:1,textAlign:'center'}}>{h}</Muted>)}
+              </Row>
+              {done.map(s => <Row key={s.id} style={{gap:5,paddingVertical:8,borderTopWidth:1,borderColor:c.line}}>
+                {[s.setNumber, Math.round(s.targetReps/factor), s.actualReps == null ? '—' : Math.round(s.actualReps/factor), ...(ex.exercise.weighted ? [s.targetWeightKg ?? '—',s.actualWeightKg ?? '—'] : [])].map((n,i)=><T key={i} size={14} center style={{flex:1}} weight={i===2 || i===4?'800':'400'} color={i===1 || i===3?c.muted:c.ink}>{n}</T>)}
+              </Row>)}
+              <T weight="700">Actual {unit} by set</T>
+              <Row style={{height:100,alignItems:'flex-end',gap:6}}>
+                {done.map(s => <View key={s.id} style={{flex:1,alignItems:'center',gap:3}}>
+                  <T size={10} weight="700">{s.actualReps==null?'—':Math.round(s.actualReps/factor)}</T>
+                  <View style={{width:'75%',height:Math.max(2,65*(s.actualReps??0)/Math.max(1,...done.map(x=>x.actualReps??0))),backgroundColor:c.primary,borderRadius:6}}/>
+                  <Muted size={10}>Set {s.setNumber}</Muted>
+                </View>)}
+              </Row>
             </Card>
           ) : null;
         })}
@@ -427,11 +438,11 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
 
   const action =
     phase === 'work' && current
-      ? { title: 'Done set', icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
+      ? { title: `Complete set ${current.set.setNumber}`, icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
       : phase === 'rest'
         ? { title: 'Skip rest', icon: 'play-skip-forward' as const, onPress: () => afterRest(guide!.setId) }
         : current && !isAuto
-          ? { title: 'Done set', icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
+          ? { title: `Complete set ${current.set.setNumber}`, icon: 'checkmark' as const, onPress: () => void completeSet(current.ex, current.set) }
           : current
           ? { title: setsDone ? 'Start next set' : 'Start first set', icon: 'play' as const, onPress: () => startWork(current.ex, current.set) }
           : { title: 'Finish workout', icon: 'flag' as const, onPress: openFinish };
@@ -464,26 +475,33 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
     <Screen edges={['bottom']} footer={footer}>
       <Row>
         <View style={{ flex: 1 }}>
-          <T size={18} weight="800" lines={1}>{session.name}</T>
+          <T size={21} weight="800" lines={1}>{session.name}</T>
           <Muted>
-            <Elapsed since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · With timer' : ' · No timer'}
+            Workout in progress · {isAuto ? 'Timer' : 'Manual'}
           </Muted>
         </View>
         <IconButton name="battery-half" label="Power saving mode" active={prefs.powerSave} onPress={() => setPrefs({ powerSave: !prefs.powerSave })} />
         <IconButton name={log ? 'timer' : 'list'} label={log ? 'Show timer' : 'Show set log'} onPress={() => setLog(!log)} />
         {setsDone > 0 ? <IconButton name="flag" label="Finish" onPress={openFinish} /> : null}
       </Row>
+      <Row><Muted size={11} weight="700" style={{flex:1}}>SET PROGRESS</Muted><T size={12} weight="800">{setsDone} / {setsTotal}</T><Muted size={12}><Elapsed since={session.startedAt}/></Muted></Row>
       <ProgressBar value={setsTotal ? (setsDone / setsTotal) * 100 : 0} />
       {err ? <Notice>{err}</Notice> : null}
 
-      {log ? <Card>
+      {log ? <Card style={{gap:12}}>
         <Row>
-          <View style={{ flex: 1 }}>
-            <T weight="800">{shownEx?.ex.exercise.name ?? 'All sets done'}</T>
-            <Muted>{shownEx ? `Set ${shownEx.set.setNumber} of ${shownEx.ex.sets.length} · ${label.toLowerCase()}` : label}</Muted>
+          <View style={{ flex: 1, gap:5 }}>
+            <T size={10} weight="800" color={c.primary}>{phase === 'rest' ? 'UP NEXT' : 'CURRENT EXERCISE'}</T>
+            <T size={22} weight="800">{shownEx?.ex.exercise.name ?? 'All sets done'}</T>
+            <Muted>{shownEx ? `Set ${shownEx.set.setNumber} of ${shownEx.ex.sets.length}` : label}</Muted>
+            {shownEx ? <Row style={{gap:6, flexWrap:'wrap'}}>
+              <View style={{backgroundColor:c.primarySoft,paddingHorizontal:9,paddingVertical:5,borderRadius:12}}><T size={11} weight="800" color={c.primary}>{draftOf(shownEx.ex,shownEx.set,drafts,targets).target} {unitFor(shownEx.ex.exercise).unit.toUpperCase()}</T></View>
+              {shownEx.ex.exercise.weighted && draftOf(shownEx.ex,shownEx.set,drafts,targets).targetWeight != null ? <View style={{backgroundColor:c.primarySoft,paddingHorizontal:9,paddingVertical:5,borderRadius:12}}><T size={11} weight="800" color={c.primary}>{draftOf(shownEx.ex,shownEx.set,drafts,targets).targetWeight} KG</T></View> : null}
+            </Row> : null}
           </View>
-          <T size={26} weight="800" color={tint}>{guide ? clock(left) : <Elapsed since={session.startedAt} />}</T>
+          <ForgeArt size={98}/>
         </Row>
+        {guide ? <Row style={{backgroundColor:c.soft,borderRadius:12,padding:10}}><Ionicons name="timer-outline" size={22} color={c.primary}/><T size={10} color={c.muted} weight="800" style={{flex:1}}>{label}</T><T size={23} weight="800" color={c.primary}>{clock(left)}</T>{guide.kind === "rest" ? <Button title="+15s" variant="secondary" style={{minHeight:36,paddingHorizontal:9}} onPress={()=>setGuide(g=>g?.kind === "rest"?{...g,durationSec:g.durationSec+15}:g)}/> : null}</Row> : null}
         {phase === 'work' && !left ? <Muted>Time is up. Enter your actual results, then complete the set.</Muted> : null}
       </Card> : null}
 
@@ -512,21 +530,21 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
           {paused ? <Muted>Workout time <Elapsed since={session.startedAt} /></Muted> : null}
         </View>
       ) : (
-        session.exercises.map((ex) => {
+        ([...(shownEx ? [shownEx.ex] : []), ...session.exercises.filter(ex => ex.exercise.id !== shownEx?.ex.exercise.id)].filter(ex => showOtherExercises || !shownEx || ex.exercise.id === shownEx.ex.exercise.id)).map((ex) => {
           const r = range(ex.exercise);
           return (
             <Card key={ex.exercise.id}>
               <Row>
-                <T weight="800" style={{ flex: 1 }}>{ex.exercise.name}</T>
+                <T size={16} weight="800" style={{ flex: 1 }}>{ex.exercise.id === shownEx?.ex.exercise.id ? 'Set log' : ex.exercise.name}</T>
                 <IconButton name="help" label={`How to ${ex.exercise.name}`} onPress={() => setHowto(ex.exercise)} />
               </Row>
               <Row style={{ gap: 5 }}>
                 <Muted size={10} style={{ width: 22 }}>SET</Muted>
-                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TARGET {r.unit.toUpperCase()}</Muted>
-                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>ACTUAL</Muted>
+                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TGT {r.unit.toUpperCase()}</Muted>
+                <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>ACT {r.unit.toUpperCase()}</Muted>
                 {ex.exercise.weighted ? <>
                   <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>TGT KG</Muted>
-                  <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>KG</Muted>
+                  <Muted size={10} style={{ flex: 1, textAlign: 'center' }}>ACT KG</Muted>
                 </> : null}
                 <View style={{ width: 36 }}/>
               </Row>
@@ -543,7 +561,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
                   ] : []),
                 ];
                 return (
-                  <View key={s.id} style={{ borderTopWidth: 1, borderColor: isCurrent ? c.primary : c.line, paddingVertical: 5, backgroundColor: isCurrent ? c.primarySoft : c.surface, borderRadius: 8 }}>
+                  <View key={s.id} style={{ borderWidth: isCurrent ? 1 : 0, borderTopWidth: 1, borderColor: isCurrent ? c.primary : c.line, paddingVertical: 4, backgroundColor: isCurrent ? c.primarySoft : c.surface, borderRadius: 10 }}>
                     <DialRow captions={false}
                       leading={<T weight="800" color={isCurrent ? c.primary : c.ink} style={{ width: 22, textAlign: 'center' }}>{s.setNumber}</T>}
                       fields={fields}
@@ -560,6 +578,7 @@ function OwnWorkout({ route, navigation }: { route: { params: { id: string } }; 
           );
         })
       )}
+      {log && shownEx && session.exercises.length > 1 ? <Button title={showOtherExercises ? 'Hide other exercises' : 'View all exercises'} variant="secondary" icon={showOtherExercises ? 'chevron-up' : 'list'} onPress={() => setShowOtherExercises(v=>!v)}/> : null}
       <HowTo exercise={howto} onClose={() => setHowto(null)} />
     </Screen>
   );

@@ -57,9 +57,10 @@ export function ApiLoader() {
   // The activity store only exposes a request after its own two-second timer.
   if (!label) return null;
   return <Modal transparent visible animationType="fade" statusBarTranslucent onRequestClose={() => {}}>
-    <View style={{ flex: 1, backgroundColor: '#00000066', alignItems: 'center', justifyContent: 'center' }}>
-      <View accessibilityViewIsModal style={{ minWidth: 180, maxWidth: '85%', padding: 24, borderRadius: 24, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, elevation: 12 }}>
+    <View style={{ flex: 1, backgroundColor: '#00000099', alignItems: 'center', justifyContent: 'center' }}>
+      <View accessibilityViewIsModal style={{ minWidth: 206, maxWidth: '85%', padding: 24, borderRadius: 24, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, elevation: 12 }}>
         <LiftLoader label={label}/>
+        <Text style={{ color: c.muted, fontSize: 12, textAlign:'center', marginTop: 7 }}>Please wait…</Text>
       </View>
     </View>
   </Modal>;
