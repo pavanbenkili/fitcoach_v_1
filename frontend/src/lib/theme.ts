@@ -35,7 +35,7 @@ export const PALETTES: {
   { id: 'mint', title: 'Mint', blurb: 'Simple and fresh', swatch: '56 148 122' },
   { id: 'ocean', title: 'Ocean', blurb: 'Steady and grown-up', swatch: '54 98 168' },
   { id: 'ember', title: 'Ember', blurb: 'Bold training vibe', swatch: '196 84 52' },
-  { id: 'slate', title: 'Slate', blurb: 'Clean minimal look', swatch: '90 102 112' },
+  { id: 'slate', title: 'Forge', blurb: 'Graphite and performance lime', swatch: '197 244 109' },
 ];
 
 export const FONTS: {
@@ -53,7 +53,7 @@ const PALETTE_SET = new Set(PALETTES.map((p) => p.id));
 const FONT_SET = new Set(FONTS.map((f) => f.id));
 
 export function defaultThemePrefs(): ThemePrefs {
-  return { mode: 'light', palette: 'lagoon', font: 'sport' };
+  return { mode: 'dark', palette: 'slate', font: 'sport' };
 }
 
 /** Accepts legacy "light"/"dark" or packed "light:blush:soft". */

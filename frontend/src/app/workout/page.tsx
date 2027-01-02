@@ -5,11 +5,14 @@ import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { ForgeArt } from '@/components/ForgeArt';
 import { CircularRepPicker, PickerHost, type PickerUnit } from '@/components/CircularRepPicker';
 import { ExerciseHowToSheet, HowToButton } from '@/components/ExerciseHowToSheet';
 import { TraineeLive } from '@/components/TraineeLive';
 import { PHASE_RGB, PhaseRing, type Phase } from '@/components/PhaseRing';
 import { Button, Notice, ProgressBar, Sheet, Spinner, Stat, Surface } from '@/components/ui';
+import { actualEdits } from '@/lib/setRules';
+import { readDayTargets } from '@/lib/setTargets';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { cn } from '@/lib/cn';
@@ -20,7 +23,10 @@ import { setPowerSave, usePowerSave } from '@/lib/powerSave';
 import type { Exercise, SessionExercise, SetEntry, Session } from '@/lib/types';
 
 interface Draft {
-  weight: string;
+  weight: number | null;
+  targetWeight: number | null;
+  repsOverride?: boolean;
+  weightOverride?: boolean;
   target: number | null;
   reps: number | null;
 }
@@ -39,7 +45,7 @@ type Guide = {
 const guideElapsed = (guide: Guide, now: number) =>
   ((guide.pausedAt ?? now) - guide.startedAt - (guide.pausedMs ?? 0)) / 1000;
 
-const num = (v: string) => (v.trim() === '' ? NaN : Number(v.replace(',', '.')));
+const num = (v: number | null) => v ?? NaN;
 
 /**
  * Work window for one set from the exercise type:
@@ -153,7 +159,7 @@ function WorkoutScreen() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const [logOpen, setLogOpen] = useState(false);
+  const [logOpen, setLogOpen] = useState(true);
   const [howto, setHowto] = useState<Exercise | null>(null);
   const seeded = useRef(false);
   const autoBusy = useRef(false);
@@ -173,14 +179,20 @@ function WorkoutScreen() {
     if (!session || seeded.current) return;
     seeded.current = true;
     const d: Record<string, Draft> = {};
+    const targets=session.planDayId?readDayTargets(session.planDayId,session.exercises.map(ex=>ex.exercise.id)):{};
     for (const ex of session.exercises) {
       const { factor } = unitFor(ex.exercise);
       for (const s of ex.sets) {
-        const target = s.targetReps ?? s.repMax;
-        d[s.id] = {
-          weight: (s.actualWeightKg ?? s.targetWeightKg)?.toString() ?? '',
-          target: target != null ? Math.round(target / factor) : null,
-          reps: s.actualReps != null ? Math.round(s.actualReps / factor) : target != null ? Math.round(target / factor) : null,
+        const planned=targets[ex.exercise.id]?.[s.setNumber-1];
+        const target=s.completed?s.targetReps:planned?.reps??s.targetReps??s.repMax;
+        const actual=s.completed||s.actualReps!==s.targetReps?s.actualReps:null;
+        let saved:Draft|null=null;
+        try{saved=JSON.parse(localStorage.getItem(`fitcoach_draft_${session.id}_${s.id}`)??'null')}catch{}
+        d[s.id] = !s.completed&&saved?saved:{
+          weight: s.actualWeightKg,
+          targetWeight: planned?planned.weight:s.targetWeightKg,
+          target: Math.round(target/factor),
+          reps: actual!=null&&actual>0?Math.round(actual/factor):null,
         };
       }
     }
@@ -190,29 +202,35 @@ function WorkoutScreen() {
   useEffect(() => {
     if (!session || session.status === 'completed') return;
     const prev = document.documentElement.style.backgroundColor;
-    document.documentElement.style.backgroundColor = '#000';
-    document.body.style.backgroundColor = '#000';
+    document.documentElement.style.backgroundColor = logOpen ? 'rgb(var(--bg))' : '#000';
+    document.body.style.backgroundColor = logOpen ? 'rgb(var(--bg))' : '#000';
     return () => {
       document.documentElement.style.backgroundColor = prev;
       document.body.style.backgroundColor = '';
     };
-  }, [session]);
+  }, [session,logOpen]);
 
   const draftOf = useCallback(
     (s: SetEntry): Draft => {
       const target = s.targetReps ?? s.repMax;
-      return drafts[s.id] ?? {
-        weight: s.targetWeightKg?.toString() ?? '',
-        target,
-        reps: s.actualReps ?? target,
+      return !s.completed && drafts[s.id] ? drafts[s.id] : {
+        weight: s.actualWeightKg,
+        targetWeight: drafts[s.id]?.targetWeight ?? s.targetWeightKg,
+        target: drafts[s.id]?.target??target,
+        reps: s.completed ? drafts[s.id]?.reps ?? s.actualReps : null,
       };
     },
     [drafts],
   );
 
-  const patchDraft = (sid: string, p: Partial<Draft>, s: SetEntry) =>
-    setDrafts((prev) => ({ ...prev, [sid]: { ...(prev[sid] ?? draftOf(s)), ...p } }));
-
+  function editActual(ex:SessionExercise,s:SetEntry,field:'reps'|'weight',value:number|null){
+    setDrafts(prev=>{
+      const edits=actualEdits(ex.sets,s,row=>prev[row.id]??draftOf(ex.sets.find(item=>item.id===row.id)!),field,value);
+      if(session)for(const [sid,draft] of Object.entries(edits)){try{localStorage.setItem(`fitcoach_draft_${session.id}_${sid}`,JSON.stringify(draft))}catch{}}
+      return {...prev,...edits};
+    });
+    setRowError(null);
+  }
   const findNextIncomplete = useCallback(
     (sess: Session, afterSetId?: string) => {
       const queue = flatQueue(sess);
@@ -236,7 +254,7 @@ function WorkoutScreen() {
     (ex: SessionExercise, set: SetEntry) => {
       const durationSec = workSecondsFor(ex, draftOf(set));
       setGuide({ kind: 'work', setId: set.id, startedAt: Date.now(), durationSec });
-      setLogOpen(false);
+      setLogOpen(true);
     },
     [draftOf],
   );
@@ -250,7 +268,8 @@ function WorkoutScreen() {
       try {
         const { factor } = unitFor(ex.exercise);
         const d = draftOf(s);
-        const reps = d.reps ?? d.target ?? s.targetReps ?? s.repMax;
+        const reps = d.reps;
+        if(reps==null||reps<=0||(ex.exercise.weighted&&d.weight==null)){setLogOpen(true);setRowError({id:s.id,msg:'Enter actual reps and weight (if required) before completing the set.'});return;}
         const body: Record<string, unknown> = {
           targetReps: d.target != null ? Math.round(d.target * factor) : undefined,
           actualReps: Math.round(Math.max(1, reps) * factor),
@@ -329,7 +348,7 @@ function WorkoutScreen() {
 
     if (guide.kind === 'work') {
       const hit = flatQueue(session).find((q) => q.set.id === guide.setId);
-      if (hit && !hit.set.completed) void completeSetAuto(hit.ex, hit.set);
+      if (hit && !hit.set.completed) {setLogOpen(true);setRowError({id:hit.set.id,msg:'Time is up. Confirm your actual results to complete the set.'});}
       return;
     }
 
@@ -386,19 +405,9 @@ function WorkoutScreen() {
   }, [keepAwake]);
 
   async function saveRepField(ex: SessionExercise, s: SetEntry, field: 'targetReps' | 'actualReps', displayValue: number) {
-    if (!session) return;
-    setRowError(null);
-    const { factor } = unitFor(ex.exercise);
-    const stored = Math.round(displayValue * factor);
-    if (field === 'targetReps') patchDraft(s.id, { target: displayValue }, s);
-    else patchDraft(s.id, { reps: displayValue }, s);
-    try {
-      setData(await api<Session>(`/workouts/${session.id}/sets/${s.id}`, { method: 'PATCH', body: { [field]: stored } }));
-    } catch (e) {
-      setRowError({ id: s.id, msg: (e as Error).message });
-    }
+    if(!session||session.status==='completed')return;
+    if(field==='actualReps')editActual(ex,s,'reps',displayValue);
   }
-
   async function toggleSet(ex: SessionExercise, s: SetEntry) {
     if (!session || busySet) return;
     setRowError(null);
@@ -411,8 +420,8 @@ function WorkoutScreen() {
       } else {
         const d = draftOf(s);
         const reps = d.reps;
-        if (reps == null || !Number.isFinite(reps) || reps <= 0) {
-          setRowError({ id: s.id, msg: `Pick the ${label.toLowerCase()} you did first.` });
+        if (reps == null || !Number.isFinite(reps) || reps <= 0 || (ex.exercise.weighted && d.weight==null)) {
+          setRowError({ id: s.id, msg: `Enter the actual ${label.toLowerCase()}${ex.exercise.weighted?' and weight':''} first.` });
           setBusySet(null);
           return;
         }
@@ -458,9 +467,10 @@ function WorkoutScreen() {
         setDrafts((p) => ({
           ...p,
           [created.id]: {
-            weight: created.targetWeightKg?.toString() ?? '',
-            target: target != null ? Math.round(target / factor) : null,
-            reps: created.actualReps != null ? Math.round(created.actualReps / factor) : target != null ? Math.round(target / factor) : null,
+            weight: draftOf(ex.sets[0]).weight,
+            targetWeight: draftOf(ex.sets[0]).targetWeight,
+            target: draftOf(ex.sets[0]).target ?? Math.round(target/factor),
+            reps: draftOf(ex.sets[0]).reps,
           },
         }));
       }
@@ -476,6 +486,7 @@ function WorkoutScreen() {
     setErr(null);
     try {
       setData(await api<Session>(`/workouts/${session.id}/finish`, { body: { notes: notes.trim() || undefined } }));
+      for(const {set} of flatQueue(session)){try{localStorage.removeItem(`fitcoach_draft_${session.id}_${set.id}`)}catch{}}
       setSheet(null);
       setGuide(null);
       window.scrollTo({ top: 0 });
@@ -490,6 +501,7 @@ function WorkoutScreen() {
     setBusy(true);
     try {
       await api(`/workouts/${session.id}`, { method: 'DELETE' });
+      for(const {set} of flatQueue(session)){try{localStorage.removeItem(`fitcoach_draft_${session.id}_${set.id}`)}catch{}}
       router.replace('/dashboard');
     } catch (e) {
       setErr((e as Error).message);
@@ -537,8 +549,8 @@ function WorkoutScreen() {
           set: s,
           exercise: e.exercise.name,
           setNumber: s.setNumber,
-          target: draftOf(s).target ?? Math.round((s.targetReps ?? s.repMax) / factor),
-          actual: draftOf(s).reps ?? Math.round((s.actualReps ?? 0) / factor),
+          target: Math.round((s.targetReps??s.repMax)/factor),
+          actual: s.actualReps==null?null:Math.round(s.actualReps/factor),
           unit,
           weight: e.exercise.weighted ? s.actualWeightKg : null,
           rest: s.restSeconds,
@@ -568,7 +580,7 @@ function WorkoutScreen() {
                 <th className="px-2 py-3 font-semibold">Set</th>
                 <th className="px-2 py-3 font-semibold">Target</th>
                 <th className="px-2 py-3 font-semibold">Actual</th>
-                <th className="px-2 py-3 font-semibold">Weight</th>
+                <th className="px-2 py-3 font-semibold">Target kg</th><th className="px-2 py-3 font-semibold">Actual kg</th>
                 {session.mode === 'auto' && <th className="px-2 py-3 font-semibold">Rest</th>}
                 <th className="px-3 py-3 font-semibold">At</th>
               </tr>
@@ -576,7 +588,7 @@ function WorkoutScreen() {
             <tbody>
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={session.mode === 'auto' ? 7 : 6} className="px-3 py-6 text-center text-muted">No completed sets.</td>
+                  <td colSpan={session.mode === 'auto' ? 8 : 7} className="px-3 py-6 text-center text-muted">No completed sets.</td>
                 </tr>
               ) : (
                 rows.map((r, i) => {
@@ -591,6 +603,7 @@ function WorkoutScreen() {
                     <td className="px-2 py-1.5">
                       <CircularRepPicker
                         value={r.target}
+                        disabled
                         min={range.min}
                         max={range.max}
                         step={range.step}
@@ -602,6 +615,7 @@ function WorkoutScreen() {
                     <td className="px-2 py-1.5">
                       <CircularRepPicker
                         value={r.actual}
+                        disabled
                         min={range.min}
                         max={range.max}
                         step={range.step}
@@ -610,6 +624,7 @@ function WorkoutScreen() {
                         onChange={(n) => saveRepField(r.ex, r.set, 'actualReps', n)}
                       />
                     </td>
+                    <td className="num px-2 py-2.5">{r.set.targetWeightKg??draftOf(r.set).targetWeight??'—'}</td>
                     <td className="num px-2 py-2.5">{r.weight != null ? `${r.weight} kg` : '—'}</td>
                     {session.mode === 'auto' && <td className="num px-2 py-2.5">{r.rest != null ? clock(r.rest) : '—'}</td>}
                     <td className="num px-3 py-2.5 text-muted">{r.at}</td>
@@ -640,7 +655,7 @@ function WorkoutScreen() {
   const current = activePair ?? upNext;
   const phase: Phase = guide ? guide.kind : upNext ? 'idle' : 'done';
   /** The one set that can be ticked in the log: the one being worked on, or next after a rest. */
-  const workingId = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId)?.set.id : current?.set.id;
+  const workingId = guide?.kind === 'rest' ? undefined : current?.set.id;
   const urgent = !!guide && !paused && left > 0 && left <= 3;
   const timeUp = guide?.kind === 'work' && left === 0;
   const nextAfterRest = guide?.kind === 'rest' ? findNextIncomplete(session, guide.setId) : null;
@@ -691,7 +706,7 @@ function WorkoutScreen() {
   const ActionIcon = action.icon;
 
   return (
-    <div className="relative min-h-dvh overflow-x-hidden bg-black text-zinc-300">
+    <div className={cn("relative min-h-dvh overflow-x-hidden",logOpen?"bg-bg text-ink":"bg-black text-zinc-300")}>
       {/* Phase lighting: the whole screen glows green while working, blue while resting. */}
       {!powerSave && (['work', 'rest', 'idle', 'done'] as Phase[]).map((p) => (
         <div
@@ -709,13 +724,13 @@ function WorkoutScreen() {
         <Link
           href="/dashboard"
           aria-label="Leave logger (progress is saved)"
-          className="pressable grid h-10 w-10 place-items-center rounded-full bg-white/[0.06] text-zinc-300 ring-1 ring-white/10 backdrop-blur"
+          className="pressable grid h-10 w-10 place-items-center rounded-full bg-soft text-ink ring-1 ring-line backdrop-blur"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate font-display text-sm font-semibold leading-tight text-zinc-200 sm:text-base">{session.name}</h1>
-          <p className="num text-[11px] text-zinc-500">
+          <h1 className={cn("truncate font-display text-sm font-semibold leading-tight sm:text-base", logOpen?"text-ink":"text-zinc-200")}>{session.name}</h1>
+          <p className="num text-[11px] text-muted">
             <ElapsedClock since={session.startedAt} /> · {setsDone}/{setsTotal} sets{isAuto ? ' · With timer' : ' · No timer'}
           </p>
         </div>
@@ -738,7 +753,7 @@ function WorkoutScreen() {
           aria-expanded={logOpen}
           className={cn(
             'pressable inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ring-1 backdrop-blur',
-            logOpen ? 'bg-white text-black ring-white' : 'bg-white/[0.06] text-zinc-300 ring-white/10',
+            logOpen ? 'bg-primary text-on-primary ring-primary' : 'bg-white/[0.06] text-zinc-300 ring-white/10',
           )}
         >
           {logOpen ? <ChevronDown className="h-4 w-4" aria-hidden /> : <ListChecks className="h-4 w-4" aria-hidden />}
@@ -810,7 +825,7 @@ function WorkoutScreen() {
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-xs text-zinc-500">
+                <p className="mt-1 text-xs text-muted">
                   {phase === 'work'
                     ? timeUp
                       ? 'Tap Done set when finished'
@@ -836,7 +851,7 @@ function WorkoutScreen() {
                 {phase === 'rest' ? (
                   nextAfterRest ? (
                     <>
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-zinc-500">Up next</p>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted">Up next</p>
                       <h2 className="mt-1 font-display text-2xl font-semibold text-white">{nextAfterRest.ex.exercise.name}</h2>
                       <p className="num mt-0.5 text-sm text-zinc-400">
                         Set {nextAfterRest.set.setNumber} of {nextAfterRest.ex.sets.length}
@@ -882,7 +897,7 @@ function WorkoutScreen() {
               </button>
             )}
             {guide && paused && (
-              <p className="num mt-2 text-xs text-zinc-500">
+              <p className="num mt-2 text-xs text-muted">
                 Workout time <ElapsedClock since={session.startedAt} />
               </p>
             )}
@@ -904,152 +919,73 @@ function WorkoutScreen() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 24 }}
             transition={{ type: 'spring', stiffness: 320, damping: 32 }}
-            className="relative z-10 mx-auto max-w-2xl px-3 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5"
+            className="relative z-10 mx-auto max-w-2xl px-3 pb-[calc(10rem+env(safe-area-inset-bottom))] sm:px-5"
           >
-            <button
-              type="button"
-              onClick={() => setLogOpen(false)}
-              className="pressable sticky top-2 z-20 mb-3 flex w-full items-center gap-3 rounded-[22px] bg-zinc-950/85 p-2 pr-4 text-left ring-1 ring-white/10 backdrop-blur-xl"
-              style={{ boxShadow: `0 12px 30px -12px rgb(${tint} / 0.45)` }}
-              aria-label="Back to timer"
-            >
-              <PhaseRing size="sm" phase={phase} fill={phase === 'done' ? 100 : phase === 'idle' ? 0 : fill} overall={overall} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: `rgb(${tint})` }}>
-                  {PHASE_LABEL[phase]}
-                </span>
-                <span className="block truncate text-sm font-semibold text-white">{current?.ex.exercise.name ?? session.name}</span>
-              </span>
-              <span className="num font-display text-2xl font-semibold text-white">
-                {guide ? clock(left) : <ElapsedClock since={session.startedAt} />}
-              </span>
-            </button>
+            <section className="mb-3 rounded-[20px] border border-line bg-surface p-3">
+              <div className="flex items-center gap-2"><div className="min-w-0 flex-1"><p className="text-[10px] font-bold uppercase tracking-wide text-primary">{phase==='rest'?'Up next':'Current exercise'}</p><h2 className="text-xl font-bold">{(nextAfterRest??current)?.ex.exercise.name??session.name}</h2>{(nextAfterRest??current)&&<p className="text-sm text-muted">Set {(nextAfterRest??current)!.set.setNumber} of {(nextAfterRest??current)!.ex.sets.length}</p>}</div><ForgeArt className="w-24 shrink-0"/></div>
+              <button type="button" onClick={()=>setLogOpen(false)} aria-label="Open full timer" className="mt-2 flex w-full items-center gap-2 rounded-xl bg-soft p-2 text-left"><span className="flex-1 text-xs font-bold uppercase text-muted">{PHASE_LABEL[phase]}</span><span className="num text-xl font-bold text-primary">{guide?clock(left):<ElapsedClock since={session.startedAt}/>}</span></button>
+            </section>
 
             {err && <div className="mb-2"><Notice>{err}</Notice></div>}
 
             <div className="space-y-2.5">
-              {session.exercises.map((ex) => {
+              {[...session.exercises].sort((a,b)=>Number(b.exercise.id===(nextAfterRest??current)?.ex.exercise.id)-Number(a.exercise.id===(nextAfterRest??current)?.ex.exercise.id)).map((ex) => {
                 const u = unitFor(ex.exercise);
                 const range = pickerRange(ex.exercise);
                 return (
                   <section
                     key={ex.exercise.id}
-                    className="rounded-[22px] bg-zinc-950/90 p-3 ring-1 ring-white/[0.07] sm:p-4"
+                    className="rounded-[22px] bg-surface p-3 ring-1 ring-line sm:p-4"
                     style={{ boxShadow: 'inset 0 1px 0 rgb(255 255 255 / 0.05), 0 10px 30px -14px rgb(0 0 0 / 0.9)' }}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h2 className="truncate font-display text-base font-semibold leading-snug text-zinc-100">{ex.exercise.name}</h2>
+                        <h2 className="truncate font-display text-base font-semibold leading-snug text-ink">{ex.exercise.name}</h2>
                         <HowToButton
                           className="mt-1.5 border-0 bg-white/[0.05] text-emerald-400 ring-emerald-800/60 hover:bg-white/10"
                           onClick={() => setHowto(ex.exercise)}
                         />
                       </div>
-                      <p className="shrink-0 text-[11px] text-zinc-500">
+                      <p className="shrink-0 text-[11px] text-muted">
                         {isAuto && ex.exercise.type === 'strength' ? `${ex.restSeconds}s rest` : u.label}
                       </p>
                     </div>
 
                     <div className="mt-2 space-y-1.5">
-                      <div className="flex items-center gap-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-zinc-600 sm:gap-2">
-                        <span className="w-5" />
-                        <span className="w-14 text-center">Tgt</span>
-                        {ex.exercise.weighted && <span className="w-14 text-center">Kg</span>}
-                        <span className="w-14 text-center">Act</span>
-                        <span className="w-9" />
+                      <div className={cn('grid items-center gap-1 px-1 text-[9px] font-medium text-muted text-center',ex.exercise.weighted?'grid-cols-[20px_repeat(4,minmax(0,1fr))_36px]':'grid-cols-[20px_repeat(2,minmax(0,1fr))_36px]')}>
+                        <span>SET</span><span>TGT {range.unit.toUpperCase()}</span><span>ACT {range.unit.toUpperCase()}</span>{ex.exercise.weighted&&<><span>TGT KG</span><span>ACT KG</span></>}<span/>
                       </div>
                       {ex.sets.map((s) => {
                         const d = draftOf(s);
                         const locked = s.completed;
-                        const isActive = guide?.setId === s.id;
+                        const isActive = s.id === workingId;
                         const rowFill = locked ? 100 : isActive ? fill : 0;
                         return (
                           <PickerHost key={s.id}>
                             <div
                               className={cn(
                                 'relative overflow-hidden rounded-2xl ring-1 transition-[box-shadow,ring-color] duration-300',
-                                locked ? 'ring-emerald-700/60' : isActive ? (guide?.kind === 'rest' ? 'ring-sky-400/60' : 'ring-emerald-400/70') : 'ring-white/[0.04]',
+                                locked ? 'ring-primary/35' : isActive ? 'ring-primary' : 'ring-line/70',
                               )}
                             >
                               <div
                                 className={cn(
                                   'pointer-events-none absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear',
-                                  locked ? 'bg-emerald-500/20' : guide?.kind === 'rest' && isActive ? 'bg-sky-500/20' : 'bg-emerald-500/20',
+                                  locked ? 'bg-primary/10' : 'bg-primary/10',
                                 )}
                                 style={{ width: `${rowFill}%` }}
                                 aria-hidden
                               />
-                              <div className={cn('relative flex items-center gap-1.5 p-1.5 sm:gap-2', locked ? 'bg-emerald-950/30' : 'bg-white/[0.03]')}>
-                                <span className="num grid h-8 w-5 shrink-0 place-items-center text-xs font-semibold text-zinc-500">{s.setNumber}</span>
-                                <CircularRepPicker
-                                  value={d.target}
-                                  min={range.min}
-                                  max={range.max}
-                                  step={range.step}
-                                  unit={range.unit}
-                                  aria-label={`Target ${u.label.toLowerCase()}, set ${s.setNumber}`}
-                                  onChange={(n) => saveRepField(ex, s, 'targetReps', n)}
-                                />
-                                {ex.exercise.weighted && (
-                                  <CircularRepPicker
-                                    value={(() => {
-                                      const w = num(d.weight);
-                                      return Number.isFinite(w) ? w : null;
-                                    })()}
-                                    min={0}
-                                    max={300}
-                                    step={2.5}
-                                    decimals={1}
-                                    unit="kg"
-                                    disabled={locked}
-                                    aria-label={`Weight in kg, set ${s.setNumber}`}
-                                    onChange={(n) => patchDraft(s.id, { weight: String(n) }, s)}
-                                  />
-                                )}
-                                <CircularRepPicker
-                                  value={d.reps}
-                                  min={range.min}
-                                  max={range.max}
-                                  step={range.step}
-                                  unit={range.unit}
-                                  aria-label={`Actual ${u.label.toLowerCase()}, set ${s.setNumber}`}
-                                  onChange={(n) => saveRepField(ex, s, 'actualReps', n)}
-                                />
-                                {!locked && (s.id === workingId || !isAuto) ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleSet(ex, s)}
-                                    disabled={busySet === s.id}
-                                    aria-label={`Complete set ${s.setNumber}`}
-                                    className="btn-tint pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full text-black"
-                                    style={{ '--tint': PHASE_RGB.work.a } as CSSProperties}
-                                  >
-                                    {busySet === s.id ? <Spinner className="h-4 w-4 text-black" /> : <Check className="h-4 w-4" aria-hidden />}
-                                  </button>
-                                ) : locked ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleSet(ex, s)}
-                                    disabled={busySet === s.id}
-                                    aria-label={`Undo set ${s.setNumber}`}
-                                    className="ml-auto h-10 shrink-0 px-1 text-[11px] font-semibold text-zinc-500 underline"
-                                  >
-                                    Undo
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => startWork(ex, s)}
-                                    aria-label={`Move to ${ex.exercise.name} set ${s.setNumber}`}
-                                    className="pressable ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.04] text-zinc-400 ring-1 ring-white/15"
-                                  >
-                                    <Play className="h-4 w-4" aria-hidden />
-                                  </button>
-                                )}
+                              <div className={cn('relative grid items-center gap-1 p-1 text-center',ex.exercise.weighted?'grid-cols-[20px_repeat(4,minmax(0,1fr))_36px]':'grid-cols-[20px_repeat(2,minmax(0,1fr))_36px]',locked?'bg-primary-soft/30':isActive?'bg-primary-soft/20':'')}>
+                                <span className="num text-xs font-bold text-muted">{s.setNumber}</span>
+                                <CircularRepPicker value={d.target} disabled unit={range.unit} aria-label={`${ex.exercise.name} set ${s.setNumber} target`} onChange={()=>{}}/>
+                                <CircularRepPicker value={d.reps} disabled={locked} min={range.min} max={range.max} step={range.step} unit={range.unit} aria-label={`${ex.exercise.name} set ${s.setNumber} actual ${range.unit}`} onChange={n=>editActual(ex,s,'reps',n)} onClear={()=>editActual(ex,s,'reps',null)}/>
+                                {ex.exercise.weighted&&<><CircularRepPicker value={d.targetWeight} disabled unit="kg" decimals={1} aria-label={`${ex.exercise.name} set ${s.setNumber} target kg`} onChange={()=>{}}/><CircularRepPicker value={d.weight} disabled={locked} unit="kg" min={0} max={300} step={2.5} decimals={1} aria-label={`${ex.exercise.name} set ${s.setNumber} actual kg`} onChange={n=>editActual(ex,s,'weight',n)} onClear={()=>editActual(ex,s,'weight',null)}/></>}
+                                {locked||s.id===workingId?<button type="button" aria-label={locked?`Undo set ${s.setNumber}`:`Complete set ${s.setNumber}`} disabled={!!busySet} onClick={()=>void toggleSet(ex,s)} className={cn('grid h-9 w-9 place-items-center rounded-full border border-primary',locked?'bg-primary text-on-primary':'text-primary')}>{busySet===s.id?<Spinner className="h-4 w-4"/>:<Check className="h-4 w-4"/>}</button>:<span/>}
                               </div>
                             </div>
                             {locked && s.restSeconds != null && (
-                              <p className="num px-2 pt-0.5 text-[11px] text-zinc-600">Rested {clock(s.restSeconds)}</p>
+                              <p className="num px-2 pt-0.5 text-[11px] text-muted">Rested {clock(s.restSeconds)}</p>
                             )}
                             {rowError?.id === s.id && <p className="px-2 pt-0.5 text-xs text-danger" role="alert">{rowError.msg}</p>}
                           </PickerHost>
@@ -1057,8 +993,9 @@ function WorkoutScreen() {
                       })}
                     </div>
 
+                    <p className="mt-2 text-xs text-muted">Set 1 fills untouched actual values. Confirm each set separately.</p>
                     {!isAuto && (
-                      <Button variant="ghost" size="sm" className="mt-1 text-zinc-500 hover:bg-white/5" onClick={() => addSet(ex)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
+                      <Button variant="ghost" size="sm" className="mt-1 text-muted hover:bg-white/5" onClick={() => addSet(ex)} icon={<Plus className="h-3.5 w-3.5" aria-hidden />}>
                         Add set
                       </Button>
                     )}
@@ -1071,18 +1008,10 @@ function WorkoutScreen() {
       </AnimatePresence>
 
       {logOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-black/80 backdrop-blur-xl">
-          <div className="mx-auto flex max-w-2xl items-center gap-4 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 sm:px-5">
-            <div className="min-w-0 flex-1">
-              <p className="num mb-1.5 text-sm text-zinc-500">{setsDone} of {setsTotal} sets</p>
-              <ProgressBar className="bg-zinc-900 shadow-none [&>div]:bg-emerald-400" value={overall} />
-            </div>
-            {guide && (
-              <Button variant="secondary" onClick={togglePause} icon={<PauseIcon className="h-4 w-4" aria-hidden />}>
-                {paused ? 'Resume' : 'Pause'}
-              </Button>
-            )}
-            <Button onClick={openFinish} disabled={setsDone === 0}>Finish</Button>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.06] bg-surface/95 backdrop-blur-xl">
+          <div className="mx-auto max-w-2xl space-y-2 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 sm:px-5">
+            <div className="flex items-center gap-2"><span className="num text-xs font-bold text-muted">{setsDone}/{setsTotal} sets</span><ProgressBar className="flex-1" value={overall}/><button type="button" onClick={openFinish} disabled={setsDone===0} className="text-xs font-bold text-primary disabled:opacity-40">Finish</button></div>
+            <div className="flex gap-2"><Button className="min-w-0 flex-1 !rounded-xl" onClick={action.onClick} loading={action.busy}>{action.label}</Button>{guide&&<Button variant="secondary" size="sm" onClick={togglePause}>{paused?'Resume':'Pause'}</Button>}{guide?.kind==='rest'&&<Button variant="secondary" size="sm" onClick={()=>setGuide(g=>g?{...g,durationSec:g.durationSec+15}:g)}>+15s</Button>}</div>
           </div>
         </div>
       )}

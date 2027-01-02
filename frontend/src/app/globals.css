@@ -194,32 +194,18 @@
   --accent-soft: 56 40 24;
 }
 
+/* Forge uses the existing server-compatible slate palette identifier. */
 [data-palette='slate'][data-theme='light'] {
-  --bg: 240 242 244;
-  --surface: 250 250 251;
-  --soft: 228 232 236;
-  --line: 210 216 222;
-  --ink: 32 36 42;
-  --muted: 100 110 120;
-  --primary: 90 102 112;
-  --primary-soft: 222 228 234;
-  --on-primary: 250 250 251;
-  --accent: 168 124 72;
-  --accent-soft: 244 232 214;
+  --bg: 241 244 237; --surface: 255 255 255; --soft: 229 235 221;
+  --line: 206 216 202; --ink: 24 32 25; --muted: 87 105 92;
+  --primary: 57 106 32; --primary-soft: 224 237 209; --on-primary: 255 255 255;
+  --accent: 55 109 183; --accent-soft: 217 231 250;
 }
-
 [data-palette='slate'][data-theme='dark'] {
-  --bg: 16 18 20;
-  --surface: 24 28 32;
-  --soft: 34 38 44;
-  --line: 48 54 62;
-  --ink: 232 236 240;
-  --muted: 148 156 166;
-  --primary: 168 180 192;
-  --primary-soft: 40 46 54;
-  --on-primary: 14 16 18;
-  --accent: 212 168 104;
-  --accent-soft: 52 42 28;
+  --bg: 17 23 19; --surface: 27 35 29; --soft: 41 54 43; --line: 52 66 55;
+  --ink: 242 246 238; --muted: 162 178 164; --primary: 197 244 109;
+  --primary-soft: 45 64 42; --on-primary: 23 33 15; --accent: 131 170 255;
+  --accent-soft: 35 49 77;
 }
 
 /* lagoon keeps the base light/dark tokens */
@@ -691,3 +677,12 @@ html.theme-vt::view-transition-new(root) {
 [data-power='save']::view-transition-new(*) {
   animation: none !important;
 }
+
+/* Explicit dock slots: no transforms or overflow clipping on navigation glyphs. */
+.forge-dock { background: rgb(var(--surface)); border: 1px solid rgb(var(--line)); box-shadow: var(--elev-2); }
+.forge-dock-link { min-width: 0; min-height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.forge-dock-icon { width: 46px; height: 34px; display: grid; place-items: center; border-radius: 12px; flex-shrink: 0; }
+.forge-dock-link[aria-current='page'] .forge-dock-icon { background: rgb(var(--primary-soft)); color: rgb(var(--primary)); }
+.forge-dock-link[aria-current='page'] { color: rgb(var(--primary)); font-weight: 700; }
+.forge-dock-link[aria-current='page']::after { background: rgb(var(--primary)); }
+.forge-dock-link::after { content: ''; height: 3px; width: 16px; border-radius: 4px; background: transparent; }

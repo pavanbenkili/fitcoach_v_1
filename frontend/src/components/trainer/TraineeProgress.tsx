@@ -2,6 +2,7 @@
 
 import { ChevronDown, Info, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
+import { MonthlyReport } from '@/components/MonthlyReport';
 import { ProgressChartsPanel } from '@/components/ProgressChartsPanel';
 import { Notice, Spinner, Stat, Surface } from '@/components/ui';
 import { cn } from '@/lib/cn';
@@ -28,6 +29,7 @@ export function TraineeProgress({ traineeId }: { traineeId: string }) {
 
   return (
     <div className="space-y-4">
+      {history.data&&<MonthlyReport history={history.data} as={traineeId}/>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Workouts" value={p.totals.workouts} />
         <Stat label="Week streak" value={p.weekStreak} />

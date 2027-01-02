@@ -1,5 +1,6 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
+import { activity } from './activity';
 import { ACTING_PATHS, actingStore } from './acting';
 
 const TOKEN_KEY = 'fitcoach_token';
@@ -41,9 +42,13 @@ interface Options {
   body?: unknown;
   /** A trainer acting for this user, for one request. */
   as?: string;
+  silent?: boolean;
+  loadingLabel?: string;
 }
 
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  const end = typeof window !== 'undefined' && !opts.silent ? activity.begin(opts.loadingLabel ?? (opts.method && opts.method !== 'GET' || opts.body !== undefined ? 'Saving changes…' : 'Loading…')) : () => {};
+  try {
   const token = tokenStore.get();
   const actAs = opts.as ?? (ACTING_PATHS.test(path) ? actingStore.get()?.id : undefined);
   let res: Response;
@@ -81,4 +86,5 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
     throw new ApiError(res.status, msg ?? 'Something went wrong. Please try again.');
   }
   return data as T;
+  } finally { end(); }
 }

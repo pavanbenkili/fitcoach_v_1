@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:logic": "tsc --skipLibCheck --module commonjs --target es2022 --outDir node_modules/.cache/fitcoach-tests src/lib/setRules.ts src/lib/report.ts src/lib/activity.ts && node --test tests/*.test.cjs"
   },
   "engines": {
     "node": ">=20.9"

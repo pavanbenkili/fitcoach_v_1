@@ -18,11 +18,11 @@ import { ThemeToggle } from './ThemeToggle';
 const BASE_NAV = [
   { href: '/dashboard', label: 'Home', icon: House },
   { href: '/plan', label: 'Plan', icon: CalendarDays },
-  { href: '/exercises', label: 'Moves', icon: Dumbbell },
+  { href: '/exercises', label: 'Library', icon: Dumbbell },
   // Coach / agent — hidden for now; re-enable when the agent is ready.
   // { href: '/coach', label: 'Coach', icon: Sparkles },
-  { href: '/progress', label: 'Stats', icon: TrendingUp },
-  { href: '/profile', label: 'You', icon: User },
+  { href: '/progress', label: 'Progress', icon: TrendingUp },
+  { href: '/profile', label: 'Profile', icon: User },
 ];
 
 const BUBBLE_SPRING = { type: 'spring', stiffness: 480, damping: 36, mass: 0.8 } as const;
@@ -113,7 +113,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[calc(7rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
+        <main className="mx-auto w-full max-w-4xl px-3 py-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] sm:px-5 sm:py-6 lg:px-8 lg:py-8 lg:pb-10">
           <TrainingBanner />
           <PageFade key={`${acting?.id ?? 'me'}:${!!me?.trainingNow}`}>{children}</PageFade>
         </main>
@@ -123,49 +123,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <nav
         aria-label="Main"
         style={{ viewTransitionName: 'tab-bar' }}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
       >
-        <ul
-          className={cn(
-            'glass pointer-events-auto mx-auto grid max-w-md gap-1 rounded-[26px] p-1.5',
-            nav.length >= 7 ? 'grid-cols-7' : nav.length === 6 ? 'grid-cols-6' : nav.length === 4 ? 'grid-cols-4' : 'grid-cols-5',
-          )}
-        >
-          {nav.map(({ href, label, icon: Icon }, i) => {
-            const active = isActive(href);
-            return (
-              <li key={href}>
-                <Link
-                  href={href}
-                  transitionTypes={directionTo(i)}
-                  onPointerDown={() => !active && haptic(8)}
-                  aria-current={active ? 'page' : undefined}
-                  aria-label={label}
-                  className="pressable relative flex h-[3.25rem] flex-col items-center justify-center gap-0.5 rounded-[20px] text-[10px] font-semibold tracking-wide"
-                >
-                  {active && (
-                    <motion.span
-                      layoutId="tab-bubble"
-                      aria-hidden
-                      className="absolute inset-0 rounded-[20px] bg-primary-soft shadow-elev-1"
-                      transition={BUBBLE_SPRING}
-                    />
-                  )}
-                  <motion.span
-                    className="relative"
-                    animate={{ y: active ? -1 : 0, scale: active ? 1.12 : 1 }}
-                    transition={{ type: 'spring', stiffness: 520, damping: 22 }}
-                  >
-                    <Icon
-                      className={cn('h-5 w-5', active ? 'text-primary' : 'text-muted')}
-                      strokeWidth={active ? 2.3 : 1.8}
-                      aria-hidden
-                    />
-                  </motion.span>
-                  <span className={cn('relative', active ? 'text-ink' : 'text-muted')}>{label}</span>
-                </Link>
-              </li>
-            );
+        <ul className="forge-dock pointer-events-auto mx-auto flex max-w-lg overflow-x-auto rounded-[20px] px-1 py-1.5 scrollbar-none">
+          {nav.map(({href,label,icon:Icon},i)=>{
+            const active=isActive(href);
+            return <li key={href} className="min-w-[62px] flex-1">
+              <Link href={href} transitionTypes={directionTo(i)} onPointerDown={()=>!active&&haptic(8)}
+                aria-current={active?'page':undefined} aria-label={label}
+                className="forge-dock-link rounded-xl text-muted text-[10px] font-semibold">
+                <span className="forge-dock-icon"><Icon className="h-6 w-6 shrink-0" strokeWidth={active?2.2:1.8} aria-hidden/></span>
+                <span className="max-w-full truncate px-0.5">{label}</span>
+              </Link>
+            </li>
           })}
         </ul>
       </nav>

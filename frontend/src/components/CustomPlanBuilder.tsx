@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { capitalize, WEEKDAYS_LONG } from '@/lib/format';
 import type { Exercise, Me, Plan } from '@/lib/types';
+import { editTarget, makeTargets, readDayTargets, writeDayTargets, type PlannedSet } from '@/lib/setTargets';
 import { validatePlanName } from '@/lib/validate';
 import { CircularRepPicker, PickerHost, closeAllNumberPickers } from './CircularRepPicker';
 import { Button, Field, Notice, inputClass } from './ui';
@@ -19,6 +20,8 @@ interface DraftEx {
   equipment: string[];
   sets: number;
   targetReps: number;
+  weighted: boolean;
+  targets: PlannedSet[];
   restSeconds: number;
 }
 
@@ -49,6 +52,8 @@ function draftFromPlan(plan: Plan | null | undefined): { name: string; days: Dra
         equipment: pe.exercise.equipment ?? [],
         sets: pe.sets,
         targetReps: pe.targetReps ?? pe.repMax,
+        weighted: pe.exercise.weighted,
+        targets: makeTargets(pe.sets,pe.targetReps??pe.repMax,readDayTargets(d.id,[pe.exercise.id])[pe.exercise.id]),
         restSeconds: pe.restSeconds,
       })),
     })),
@@ -207,6 +212,8 @@ export function CustomPlanBuilder({
               equipment: ex.equipment ?? [],
               sets,
               targetReps,
+              weighted: ex.weighted,
+              targets: makeTargets(sets,targetReps),
               restSeconds,
             },
           ],
@@ -221,7 +228,7 @@ export function CustomPlanBuilder({
     setDays((prev) =>
       prev.map((d) => {
         if (d.weekday !== wd) return d;
-        return { ...d, exercises: d.exercises.map((e, i) => (i === idx ? { ...e, ...patch } : e)) };
+        return { ...d, exercises: d.exercises.map((e, i) => (i === idx ? { ...e, ...patch, ...(patch.sets!=null?{targets:makeTargets(patch.sets,e.targetReps,e.targets)}:{}) } : e)) };
       }),
     );
   }
@@ -296,6 +303,8 @@ export function CustomPlanBuilder({
               equipment: pe.exercise.equipment ?? [],
               sets: pe.sets,
               targetReps: pe.targetReps ?? pe.repMax,
+              weighted: pe.exercise.weighted,
+              targets: makeTargets(pe.sets,pe.targetReps??pe.repMax,readDayTargets(d.id,[pe.exercise.id])[pe.exercise.id]),
               restSeconds: pe.restSeconds,
             })),
           };
@@ -324,7 +333,7 @@ export function CustomPlanBuilder({
           exercises: d.exercises.map((e) => ({
             exerciseId: e.exerciseId,
             sets: Math.max(1, Math.round(Number(e.sets)) || 1),
-            targetReps: Math.max(1, Math.round(Number(e.targetReps)) || 1),
+            targetReps: Math.max(1, Math.round(Number(e.targets[0]?.reps??e.targetReps)) || 1),
             restSeconds: Math.max(0, Math.round(Number(e.restSeconds)) || 0),
           })),
         })),
@@ -332,6 +341,7 @@ export function CustomPlanBuilder({
       await api<Plan>('/plans/custom', { method: 'POST', body, as });
       const fresh = await api<Plan | null>('/plans/active', { as });
       if (!fresh) throw new Error('Plan saved but could not be loaded. Refresh the page.');
+      for(const day of fresh.days){const source=daysToSave.find(d=>d.weekday===day.weekday);if(source)writeDayTargets(day.id,Object.fromEntries(source.exercises.map(e=>[e.exerciseId,e.targets])));}
       onCreated(fresh);
       onClose();
     } catch (e) {
@@ -526,7 +536,7 @@ export function CustomPlanBuilder({
                     </div>
                     {/* Rest first, then sets & reps — denser on mobile */}
                     <PickerHost>
-                    <div className="mt-1.5 grid grid-cols-3 gap-1 pl-5 sm:mt-2 sm:gap-2 sm:pl-6">
+                    <div className="mt-1.5 grid grid-cols-2 gap-1 pl-5 sm:mt-2 sm:gap-2 sm:pl-6">
                       <div className="flex flex-col items-center gap-0.5">
                         <span className="text-[9px] font-medium uppercase tracking-wide text-muted sm:text-[10px]">Rest</span>
                         <CircularRepPicker
@@ -551,18 +561,11 @@ export function CustomPlanBuilder({
                           onChange={(n) => updateEx(d.weekday, idx, { sets: n })}
                         />
                       </div>
-                      <div className="flex flex-col items-center gap-0.5">
-                        <span className="text-[9px] font-medium uppercase tracking-wide text-muted sm:text-[10px]">Reps</span>
-                        <CircularRepPicker
-                          value={e.targetReps}
-                          min={1}
-                          max={50}
-                          step={1}
-                          unit="reps"
-                          aria-label={`${e.name} reps`}
-                          onChange={(n) => updateEx(d.weekday, idx, { targetReps: n })}
-                        />
-                      </div>
+                    </div>
+                    <div className="mt-3 rounded-xl border border-line bg-surface p-2">
+                      <div className={cn('grid items-center gap-2 text-center text-[10px] font-semibold text-muted',e.weighted?'grid-cols-[30px_1fr_1fr]':'grid-cols-[30px_1fr]')}><span>SET</span><span>TARGET REPS</span>{e.weighted&&<span>TARGET KG</span>}</div>
+                      {e.targets.map((r,n)=><div key={n} className={cn('mt-1 grid items-center gap-2 border-t border-line pt-1 text-center',e.weighted?'grid-cols-[30px_1fr_1fr]':'grid-cols-[30px_1fr]')}><span className="num text-sm font-bold">{n+1}</span><CircularRepPicker value={r.reps} min={1} max={50} unit="reps" aria-label={`${e.name} set ${n+1} target reps`} onChange={v=>updateEx(d.weekday,idx,{targets:editTarget(e.targets,n,'reps',v)})}/>{e.weighted&&<CircularRepPicker value={r.weight} min={0} max={300} step={2.5} decimals={1} unit="kg" aria-label={`${e.name} set ${n+1} target weight`} onChange={v=>updateEx(d.weekday,idx,{targets:editTarget(e.targets,n,'weight',v)})} onClear={()=>updateEx(d.weekday,idx,{targets:editTarget(e.targets,n,'weight',null)})}/>}</div>)}
+                      <p className="mt-2 text-xs text-muted">Set 1 fills untouched targets. Individual edits are kept.</p>
                     </div>
                     </PickerHost>
                   </li>

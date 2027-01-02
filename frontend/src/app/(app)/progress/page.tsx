@@ -2,6 +2,7 @@
 
 import { Info, TriangleAlert, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
+import { MonthlyReport } from '@/components/MonthlyReport';
 import { ContentFade } from '@/components/PageFade';
 import { ProgressChartsPanel } from '@/components/ProgressChartsPanel';
 import { ProgressSkeleton, Skeleton, SkeletonLine } from '@/components/Skeleton';
@@ -12,7 +13,7 @@ import type { HistoryItem, ProgressSummary } from '@/lib/types';
 
 export default function ProgressPage() {
   const progress = useFetch<ProgressSummary>(`/progress/summary?tz=${tzOffset()}`);
-  const history = useFetch<HistoryItem[]>('/workouts?limit=10');
+  const history = useFetch<HistoryItem[]>('/workouts?limit=100');
 
   const p = progress.data;
   if (progress.loading && !p) return <ProgressSkeleton />;
@@ -41,7 +42,8 @@ export default function ProgressPage() {
 
   return (
     <ContentFade className="space-y-6">
-      <PageTitle title="Progress" subtitle="How your training is adding up." />
+      <PageTitle title="Progress" subtitle="Your training, in numbers." />
+      {history.data && <MonthlyReport history={history.data}/> }
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Workouts" value={p.totals.workouts} />
@@ -116,7 +118,7 @@ export default function ProgressPage() {
           </div>
         ) : (
           <ul className="divide-y divide-line/60">
-            {(history.data ?? []).map((h) => (
+            {(history.data ?? []).slice(0,10).map((h) => (
               <li key={h.id}>
                 <Link
                   href={`/workout?id=${h.id}`}

@@ -1,0 +1,51 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { api } from '@/lib/api';
+import { monthPeriod, exerciseReports, monthVisits, type Visit, type Period } from '@/lib/report';
+import { unitFor,formatDate } from '@/lib/format';
+import type { HistoryItem, Session } from '@/lib/types';
+import { Surface, Button, Notice } from './ui';
+const num=(n:number|null)=>n===null?'—':Number(n.toFixed(1)).toLocaleString();
+const diff=(a:number|null,b:number|null)=>a==null||b==null?'No comparison':(a>b?'+':'')+num(a-b);
+function Trend({visits,period,metric,bars=false}:{visits:Visit[];period:Period;metric:(v:Visit)=>number|null;bars?:boolean}){
+ const data=visits.map(v=>({...v,value:metric(v)}));const valid=data.filter(v=>v.value!==null);
+ const [focus,setFocus]=useState<string|null>(null);
+ if(!valid.length)return <p className="text-sm text-muted">No recorded values.</p>;
+ const w=Math.max(280,data.length*34+45),h=140,upper=Math.max(1,...valid.map(v=>v.value!)),x=(i:number)=>35+(w-50)*(data.length===1?.5:i/(data.length-1)),y=(v:number)=>115-95*v/upper;
+ const color=(v:Visit)=>Date.parse(v.at)<+period.start?'rgb(var(--accent))':'rgb(var(--primary))';
+ const selected=data.find(v=>v.id===focus)??valid.at(-1)!;
+ return <div><div className="flex flex-wrap gap-3 text-xs"><span className="text-accent">● {period.previousLabel}</span><span className="text-primary">● {period.label}</span><span className="ml-auto font-bold">{formatDate(selected.at)}: {num(selected.value)}</span></div><div className="mt-2 overflow-x-auto">
+ <svg role="img" aria-label="Workout trend" viewBox={`0 0 ${w} ${h}`} style={{width:Math.max(280,w),minWidth:'100%',height:140}}>
+ {[0,upper/2,upper].map(v=><g key={v}><line x1="35" x2={w-8} y1={y(v)} y2={y(v)} stroke="rgb(var(--line))" strokeDasharray="3 4"/><text x="28" y={y(v)+3} textAnchor="end" fontSize="9" fill="rgb(var(--muted))">{num(v)}</text></g>)}
+ {!bars&&data.map((v,i)=>i>0&&v.value!=null&&data[i-1].value!=null?<line key={v.id} x1={x(i-1)} x2={x(i)} y1={y(data[i-1].value!)} y2={y(v.value)} stroke={color(v)} strokeWidth="2.5"/>:null)}
+ {data.map((v,i)=>v.value==null?null:bars?<rect key={v.id} x={x(i)-7} y={y(v.value)} width="14" height={Math.max(2,115-y(v.value))} rx="4" fill={color(v)} onClick={()=>setFocus(v.id)}/>:<circle key={v.id} cx={x(i)} cy={y(v.value)} r={selected.id===v.id?5:3.5} fill={color(v)} stroke="rgb(var(--surface))" onClick={()=>setFocus(v.id)}/>)}
+ {data.map((v,i)=>i%Math.max(1,Math.ceil(data.length/8))===0?<text key={v.id} x={x(i)} y="132" textAnchor="middle" fontSize="8" fill="rgb(var(--muted))">{new Date(v.at).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</text>:null)}
+ </svg></div></div>
+}
+export function MonthlyReport({history,as}:{history:HistoryItem[];as?:string}){
+ const [offset,setOffset]=useState(0),[sessions,setSessions]=useState<Session[]|null>(null),[picked,setPicked]=useState(''),[error,setError]=useState(''),[detail,setDetail]=useState(false),[metric,setMetric]=useState<'weight'|'result'|'sets'>('weight'),[retry,setRetry]=useState(0);
+ const period=useMemo(()=>monthPeriod(offset),[offset]);
+ useEffect(()=>{let dead=false;setSessions(null);setError('');const relevant=history.filter(h=>Date.parse(h.completedAt)>=+period.previous&&Date.parse(h.completedAt)<+period.end);(async()=>{try{const rows:Session[]=[];for(let i=0;i<relevant.length&&!dead;i+=5)rows.push(...await Promise.all(relevant.slice(i,i+5).map(h=>api<Session>(`/workouts/${h.id}`,{as,silent:true}))));if(!dead)setSessions(rows)}catch(e){if(!dead)setError((e as Error).message)}})();return()=>{dead=true}},[history,period,as,retry]);
+ const reports=useMemo(()=>exerciseReports(sessions??[]),[sessions]);const selected=reports.find(r=>r.exercise.id===picked)??reports[0];
+ const oldest=history.at(-1);const truncated=history.length>=100&&oldest&&Date.parse(oldest.completedAt)>=+period.previous;
+ const data=selected?monthVisits(selected,period):null;
+ const weight=selected?.exercise.weighted&&metric==='weight',mode=weight?'weight':metric==='sets'?'sets':'result',unit=selected?unitFor(selected.exercise):null;
+ const val=(v:Visit)=>mode==='sets'?v.sets.length:mode==='weight'?v.avgWeight:v.avgResult;
+ return <section className="space-y-3"><h2 className="text-xl font-bold">Monthly report</h2>
+ <Surface className="flex items-center justify-between !p-2"><button type="button" aria-label="Previous month" onClick={()=>setOffset(n=>Math.max(-23,n-1))} className="grid h-11 w-11 place-items-center rounded-xl bg-soft"><ChevronLeft/></button><div className="text-center"><p className="font-bold">{period.label}</p><p className="text-xs text-muted">vs {period.previousLabel}</p></div><button type="button" disabled={offset>=0} aria-label="Next month" onClick={()=>setOffset(n=>Math.min(0,n+1))} className="grid h-11 w-11 place-items-center rounded-xl bg-soft disabled:opacity-30"><ChevronRight/></button></Surface>
+ {truncated&&<Notice>Only the latest 100 workouts are available; earlier data may be missing.</Notice>}
+ {error?<><Notice>{error}</Notice><Button variant="secondary" onClick={()=>setRetry(x=>x+1)}>Retry report</Button></>:sessions===null?<p className="text-sm text-muted" role="status">Preparing monthly report…</p>:<>
+ <div className="grid grid-cols-2 gap-3">{[{label:'Workouts',a:sessions.filter(s=>Date.parse(s.completedAt??'')>=+period.start).length,b:sessions.filter(s=>Date.parse(s.completedAt??'')<+period.start).length},{label:'Completed sets',a:reports.reduce((n,r)=>n+monthVisits(r,period).now.sets,0),b:reports.reduce((n,r)=>n+monthVisits(r,period).before.sets,0)}].map(t=><Surface key={t.label}><p className="text-sm text-muted">{t.label}</p><p className="num text-3xl font-bold">{t.a}</p><p className="text-xs text-primary">vs {t.b} last month</p></Surface>)}</div>
+ {selected&&data&&unit?<><div className="flex items-center justify-between gap-2"><h3 className="font-bold">Exercise report</h3><select aria-label="Select exercise" value={selected.exercise.id} onChange={e=>{setPicked(e.target.value);setDetail(false);setMetric('weight')}} className="max-w-[58%] rounded-xl bg-soft p-2 text-sm font-semibold">{reports.map(r=><option key={r.exercise.id} value={r.exercise.id}>{r.exercise.name}</option>)}</select></div>
+ <Surface><h3 className="font-bold">{selected.exercise.name}</h3><div className="mt-2 flex items-center justify-between gap-2"><p className="num text-3xl font-bold">{num(mode==='weight'?data.now.avgWeight:mode==='sets'?data.now.sets:data.now.avgResult)} <span className="text-lg">{mode==='weight'?'kg':mode==='sets'?'sets':unit.unit}</span></p><span className="rounded-full bg-primary-soft px-3 py-1 text-xs font-bold text-primary">{diff(mode==='weight'?data.now.avgWeight:mode==='sets'?data.now.sets:data.now.avgResult,mode==='weight'?data.before.avgWeight:mode==='sets'?data.before.sets:data.before.avgResult)}</span></div>
+ <div className="my-3 flex flex-wrap gap-2">{(['weight','result','sets'] as const).filter(m=>m!=='weight'||selected.exercise.weighted).map(m=><button key={m} type="button" onClick={()=>setMetric(m)} className={'rounded-lg px-3 py-2 text-xs font-semibold '+(mode===m?'bg-primary text-on-primary':'bg-soft')}>{m==='weight'?'Avg kg':m==='result'?`Avg ${unit.unit}`:'Sets'}</button>)}</div><Trend visits={[...data.previous,...data.current]} period={period} metric={val} bars={mode==='sets'}/></Surface>
+ <Surface><h3 className="font-bold">Completed sets</h3>{[{n:data.before.sets,label:period.previousLabel,color:'bg-accent'},{n:data.now.sets,label:period.label,color:'bg-primary'}].map(row=><div key={row.label} className="mt-3 flex items-center gap-2 text-xs"><span className="w-20 shrink-0 text-muted">{row.label}</span><div className="h-5 flex-1 overflow-hidden rounded-lg bg-soft"><div className={'h-full rounded-lg '+row.color} style={{width:`${100*row.n/Math.max(1,data.now.sets,data.before.sets)}%`}}/></div><b className="w-7 text-right">{row.n}</b></div>)}</Surface>
+ <Button variant="secondary" className="w-full" onClick={()=>setDetail(v=>!v)}>{detail?'Hide set detail':'View exercise report & all sets'}</Button>
+ {detail&&<Surface className="space-y-3"><h3 className="font-bold">Monthly comparison</h3><table className="w-full text-sm"><thead><tr className="text-muted"><th className="text-left">Metric</th><th>{period.previousLabel}</th><th>{period.label}</th></tr></thead><tbody>{[['Sets',data.before.sets,data.now.sets],[`Avg ${unit.unit}`,data.before.avgResult,data.now.avgResult],...(selected.exercise.weighted?[['Avg kg',data.before.avgWeight,data.now.avgWeight],['Volume kg',data.before.volume,data.now.volume]]:[])].map(([l,a,b])=><tr key={String(l)} className="border-t border-line"><td className="py-2">{l}</td><td className="text-center">{num(a as number|null)}</td><td className="text-center font-bold">{num(b as number|null)}</td></tr>)}</tbody></table>
+ <h3 className="font-bold">Actual {unit.unit} by set</h3><Trend visits={[...data.previous,...data.current].flatMap(v=>v.sets.map(s=>({...v,id:s.id,sets:[s],avgResult:s.actualReps==null?null:s.actualReps/unit.factor}))) } period={period} metric={v=>v.avgResult}/>
+ {selected.exercise.weighted&&<><h3 className="font-bold">Weight by set</h3><Trend visits={[...data.previous,...data.current].flatMap(v=>v.sets.map(s=>({...v,id:s.id,sets:[s],avgWeight:s.actualWeightKg})))} period={period} metric={v=>v.avgWeight}/></>}
+ {[...data.previous,...data.current].reverse().map(v=><div key={v.id} className="rounded-xl border border-line p-3"><p className="font-bold">{formatDate(v.at)} · {v.sets.length} sets</p><table className="mt-2 w-full text-xs"><thead className="text-muted"><tr><th>Set</th><th>Tgt {unit.unit}</th><th>Act {unit.unit}</th>{selected.exercise.weighted&&<><th>Tgt kg</th><th>Act kg</th></>}</tr></thead><tbody>{v.sets.map(s=><tr key={s.id} className="border-t border-line text-center"><td className="py-2">{s.setNumber}</td><td>{num(s.targetReps/unit.factor)}</td><td className="font-bold">{num(s.actualReps==null?null:s.actualReps/unit.factor)}</td>{selected.exercise.weighted&&<><td>{num(s.targetWeightKg)}</td><td className="font-bold">{num(s.actualWeightKg)}</td></>}</tr>)}</tbody></table></div>)}</Surface>}
+ </>:<p className="text-sm text-muted">No completed sets in these months.</p>}</>}
+ </section>;
+}
