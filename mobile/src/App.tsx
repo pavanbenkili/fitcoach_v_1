@@ -1,12 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator, type BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { useEffect } from 'react';
-import { View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { Keyboard, Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, IconButton, Loading, Notice, type IconName } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
 import { PrefsProvider, usePrefs } from './lib/prefs';
@@ -30,14 +30,51 @@ import { WorkoutScreen } from './screens/Workout';
 const Stack = createNativeStackNavigator<Routes>();
 const Tab = createBottomTabNavigator<Tabs>();
 
-const ICONS: Record<keyof Tabs, IconName> = { Home: 'home', Plan: 'calendar', Exercises: 'barbell', Progress: 'stats-chart', Coach: 'chatbubbles', Admin: 'shield-checkmark', Trainer: 'people' };
+const ICONS: Record<keyof Tabs, IconName> = { Home: 'home-outline', Plan: 'calendar-outline', Exercises: 'barbell-outline', Progress: 'stats-chart-outline', Coach: 'chatbubble-outline', Admin: 'shield-checkmark-outline', Trainer: 'people-outline' };
+const LABELS: Record<keyof Tabs, string> = { Home:'Home', Plan:'Plan', Exercises:'Library', Progress:'Progress', Coach:'Coach', Admin:'Admin', Trainer:'Trainer' };
+
+/** Explicit icon slots avoid the default tab bar clipping larger glyphs. */
+function ForgeTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
+  const { colors:c } = usePrefs();
+  const { bottom } = useSafeAreaInsets();
+  const {width} = useWindowDimensions();
+  const [keyboard, setKeyboard] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  if (keyboard) return null;
+  const overflow = state.routes.length * 66 > width - 24;
+  const tabs = state.routes.map((route,index) => {
+    const selected = state.index === index;
+    const name = route.name as keyof Tabs;
+    const label = LABELS[name] ?? route.name;
+    return <Pressable key={route.key} accessibilityRole="tab" accessibilityState={{selected}} accessibilityLabel={descriptors[route.key].options.tabBarAccessibilityLabel ?? label}
+      onPress={() => { const event = navigation.emit({type:'tabPress',target:route.key,canPreventDefault:true}); if (!selected && !event.defaultPrevented) navigation.navigate(route.name,route.params); }}
+      onLongPress={() => navigation.emit({type:'tabLongPress',target:route.key})}
+      style={{flex:overflow?undefined:1,width:overflow?72:undefined,minHeight:62,alignItems:'center',justifyContent:'center',gap:3,paddingHorizontal:2}}>
+      <View style={{height:36,width:48,alignItems:'center',justifyContent:'center',borderRadius:13,backgroundColor:selected?c.primarySoft:'transparent'}}>
+        <Ionicons name={ICONS[name]} size={24} color={selected?c.primary:c.muted} style={{width:30,height:32,lineHeight:30,textAlign:'center'}}/>
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.8} style={{fontSize:11,fontWeight:selected?'800':'500',color:selected?c.primary:c.muted,textAlign:'center'}}>{label}</Text>
+      <View style={{height:3,width:18,borderRadius:3,backgroundColor:selected?c.primary:'transparent'}}/>
+    </Pressable>;
+  });
+  return <View style={{backgroundColor:c.bg,paddingHorizontal:10,paddingTop:6,paddingBottom:Math.max(bottom,8)}}>
+    <View style={{backgroundColor:c.surface,borderWidth:1,borderColor:c.line,borderRadius:20,paddingHorizontal:4,paddingVertical:4,elevation:4}}>
+      {overflow?<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{alignItems:'center'}}>{tabs}</ScrollView>:<View style={{flexDirection:'row',alignItems:'center'}}>{tabs}</View>}
+    </View>
+  </View>;
+}
 
 function MainTabs({ navigation }: { navigation: Nav }) {
   const { colors: c } = usePrefs();
   const { me } = useAuth();
   return (
     <Tab.Navigator
-      screenOptions={({ route }) => ({
+      tabBar={props => <ForgeTabBar {...props}/>}
+      screenOptions={{
         animation: 'none',
         headerStyle: { backgroundColor: c.bg },
         headerShadowVisible: false,
@@ -47,17 +84,7 @@ function MainTabs({ navigation }: { navigation: Nav }) {
             <IconButton name="person" label="Profile" onPress={() => navigation.navigate('Profile')} />
           </View>
         ),
-        tabBarIcon: ({ color, size, focused }) => (
-          <View style={{ backgroundColor: focused ? c.primarySoft : 'transparent', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}>
-            <Ionicons name={ICONS[route.name]} size={focused ? size + 1 : size} color={color} />
-          </View>
-        ),
-        tabBarActiveTintColor: c.primary,
-        tabBarInactiveTintColor: c.muted,
-        tabBarStyle: { backgroundColor: c.surface, borderTopColor: c.line },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
-        tabBarHideOnKeyboard: true,
-      })}
+      }}
     >
       <Tab.Screen name="Home" component={HomeScreen} options={{ title: 'Home', headerTitle: 'FitCoach' }} />
       <Tab.Screen name="Plan" component={PlanScreen} />
